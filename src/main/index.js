@@ -49,26 +49,43 @@ async function createSession (sdp) {
   return body; // raw SDP answer
 }
 
-// Only macOS gates the microphone at OS level. Windows has no equivalent,
-// so this returns early there and proves nothing about the macOS path.
-async function ensureMicAccess () {
-  if (process.platform !== 'darwin') {
-    return { ok: true, status: 'not-applicable', platform: process.platform };
+// macOS and Windows both report status. Linux does not implement it.
+function readAccessStatus (kind) {
+  try {
+    return systemPreferences.getMediaAccessStatus(kind);
+  } catch {
+    return 'unknown';
+  }
+}
+
+// Checked before every request so an already-granted device is never
+// re-prompted, and a denied one fails fast instead of hanging.
+async function ensureMediaAccess (kind) {
+  const platform = process.platform;
+  const status = readAccessStatus(kind);
+  console.log(`[permission] ${kind} reported as "${status}" on ${platform}`);
+
+  if (status === 'granted' || status === 'unknown') {
+    return { ok: true, status, kind, platform };
   }
 
-  const status = systemPreferences.getMediaAccessStatus('microphone');
-  if (status === 'granted') return { ok: true, status, platform: 'darwin' };
-
-  // macOS never re-prompts once denied, so the caller must open Settings.
+  // Never recoverable in-app. The OS settings must change first.
   if (status === 'denied' || status === 'restricted') {
-    return { ok: false, status, platform: 'darwin' };
+    return { ok: false, status, kind, platform };
   }
 
-  const granted = await systemPreferences.askForMediaAccess('microphone');
+  // Status is not-determined. Only macOS can raise the system prompt;
+  // elsewhere Chromium handles it when getUserMedia runs.
+  if (platform !== 'darwin') {
+    return { ok: true, status, kind, platform };
+  }
+
+  const granted = await systemPreferences.askForMediaAccess(kind);
   return {
     ok: granted,
     status: granted ? 'granted' : 'denied',
-    platform: 'darwin'
+    kind,
+    platform
   };
 }
 
@@ -89,17 +106,34 @@ function createWindow () {
 }
 
 app.whenReady().then(() => {
-  // Allow microphone capture from our own page only.
+  // Asynchronous path: Chromium asks, we answer.
   session.defaultSession.setPermissionRequestHandler(
-    (_contents, permission, callback) => callback(permission === 'media')
+    (_contents, permission, callback) => {
+      console.log(`[permission] request for "${permission}"`);
+      callback(permission === 'media');
+    }
   );
 
-  ipcMain.handle('mic:ensure', () => ensureMicAccess());
+  // Synchronous path. Without this, Electron's default denies media for a
+  // file:// page, and getUserMedia can sit unresolved instead of failing.
+  session.defaultSession.setPermissionCheckHandler((_contents, permission) => {
+    console.log(`[permission] check for "${permission}"`);
+    return permission === 'media';
+  });
 
-  ipcMain.handle('mic:openSettings', async () => {
+  ipcMain.handle('media:ensure', (_event, kind) => {
+    if (kind !== 'microphone' && kind !== 'camera') {
+      throw new Error(`Unsupported media kind: ${kind}`);
+    }
+    return ensureMediaAccess(kind);
+  });
+
+  // Camera and microphone are separate panes in System Settings.
+  ipcMain.handle('media:openSettings', async (_event, kind) => {
     if (process.platform !== 'darwin') return false;
+    const pane = kind === 'camera' ? 'Privacy_Camera' : 'Privacy_Microphone';
     await shell.openExternal(
-      'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone'
+      `x-apple.systempreferences:com.apple.preference.security?${pane}`
     );
     return true;
   });

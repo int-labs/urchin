@@ -43,6 +43,26 @@ up the LLM's own voice and the model interrupts itself. Do not move capture
 into a native module to "do it properly" — you would inherit AEC, and that
 is real DSP work nobody needs on this critical path.
 
+## The room view
+
+Two screens. A lobby for device checks, and a room holding a two-tile gallery:
+the interviewer and the candidate.
+
+The room runs on **local devices only** and opens before any network call, so
+it can be built and QA'd with no working API account. Consequences:
+
+- The camera feed is local. The Realtime API carries audio only, and the
+  interviewer tile has no video. It shows an orb scaled by the remote audio
+  level, which doubles as a speaking indicator
+- A failed handshake does **not** close the room. The interviewer tile reads
+  `Unavailable` with the reason in the status bar
+- A missing microphone does keep the user in the lobby. The interview cannot
+  run without it
+- A missing camera is not fatal. The tile reads `Camera unavailable`
+
+The tile must never imply a working interviewer when there is none. A silent
+room that looks healthy is worse than an error.
+
 ## macOS microphone permission
 
 Three things are required, and **all three** must be present or the prompt
@@ -53,6 +73,11 @@ never appears:
    disallows prompt") under hardened runtime
 2. `NSMicrophoneUsageDescription` in `Info.plist`, via electron-builder's
    `extendInfo`. Without it the prompt shows Electron's generic placeholder
+
+The camera needs the same three things with its own keys:
+`com.apple.security.device.camera` and `NSCameraUsageDescription`. They are
+separate grants and separate panes in System Settings, so one being granted
+says nothing about the other.
 3. `systemPreferences.askForMediaAccess('microphone')` called from the
    **main process**. Renderer `getUserMedia` alone has been reported to fail
    silently — returning a stream with no audio track

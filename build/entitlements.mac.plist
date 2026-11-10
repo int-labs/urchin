@@ -11,5 +11,9 @@
          hardened runtime ("Policy disallows prompt"). -->
     <key>com.apple.security.device.audio-input</key>
     <true/>
+
+    <!-- Same rule for the camera. The gallery view shows a local preview. -->
+    <key>com.apple.security.device.camera</key>
+    <true/>
   </dict>
 </plist>

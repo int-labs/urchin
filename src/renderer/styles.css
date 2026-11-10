@@ -13,14 +13,26 @@
 
 body {
   margin: 0;
-  padding: 20px;
   background: var(--bg);
   color: var(--text);
   font: 14px/1.5 ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* #lobby and #room set display below. An ID selector outranks .view[hidden],
+   so the hiding rule has to be ID-based too or the view never disappears. */
+#lobby[hidden],
+#room[hidden] { display: none; }
+
+/* ===================== Lobby ===================== */
+#lobby {
+  padding: 20px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  min-height: 100vh;
+  height: 100vh;
+  overflow-y: auto;
 }
 
 header { display: flex; align-items: center; gap: 10px; }
@@ -39,7 +51,6 @@ h2 { font-size: 13px; margin: 0; font-weight: 600; }
   border-radius: 10px;
   padding: 14px 16px;
 }
-.card.grow { flex: 1; display: flex; flex-direction: column; min-height: 160px; }
 .card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .hint { margin-left: auto; font-size: 11px; color: var(--muted); }
 
@@ -55,6 +66,7 @@ button {
 }
 button:disabled { opacity: .4; cursor: default; }
 button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+button.danger { background: var(--bad); color: #1a0d0e; }
 button.small { margin-left: auto; padding: 3px 9px; font-size: 12px; }
 
 .meter {
@@ -76,17 +88,107 @@ button.small { margin-left: auto; padding: 3px 9px; font-size: 12px; }
 .status.err { color: var(--bad); }
 .status.live { color: var(--good); }
 
+/* ===================== Room ===================== */
+#room {
+  height: 100vh;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+}
+
+.gallery {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 12px;
+  min-height: 0;
+}
+
+/* Narrow windows stack the two tiles instead of squeezing them. */
+@media (max-width: 760px) {
+  .gallery { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+}
+
+.tile {
+  position: relative;
+  background: #0e1015;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+
+/* Mirrored, matching what every video call does for your own preview. */
+.tile video {
+  width: 100%; height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+  background: #0e1015;
+}
+
+.tile-foot {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  padding: 10px 12px;
+  display: flex; align-items: baseline; gap: 8px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, .65));
+}
+.tile-name { font-size: 12.5px; font-weight: 600; }
+.tile-state { font-size: 11.5px; color: var(--muted); margin-left: auto; }
+.tile-state.live { color: var(--good); }
+.tile-state.err { color: var(--bad); }
+
+/* Shown in place of a preview when the camera cannot be opened. */
+.tile-note {
+  position: absolute;
+  margin: 0; padding: 0 24px;
+  text-align: center;
+  font-size: 12.5px; color: var(--muted);
+  max-width: 320px;
+}
+.tile-note[hidden] { display: none; }
+
+/* The AI has no video. The orb scales with its speech level instead. */
+.orb {
+  width: 96px; height: 96px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #7db6ff, #2f5fa8);
+  transition: transform 80ms linear;
+}
+.orb.offline { background: radial-gradient(circle at 35% 30%, #4a4f5c, #272b34); }
+
+.rail {
+  border-top: 1px solid var(--line);
+  padding: 10px 14px;
+  max-height: 170px;
+  display: flex; flex-direction: column;
+  min-height: 0;
+}
+.rail-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+
 .transcript {
-  margin-top: 8px; flex: 1; overflow-y: auto;
+  flex: 1; overflow-y: auto;
   font-size: 13px; display: flex; flex-direction: column; gap: 8px;
 }
 .transcript em { color: var(--muted); }
 .turn { padding: 7px 10px; border-radius: 7px; background: #0e1015; }
-.turn .who { font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); display: block; margin-bottom: 2px; }
+.turn .who {
+  font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em;
+  color: var(--muted); display: block; margin-bottom: 2px;
+}
 .turn.assistant { border-left: 2px solid var(--accent); }
 .turn.user { border-left: 2px solid var(--good); }
 
-/* Network-loss overlay --------------------------------------------------- */
+.room-bar {
+  border-top: 1px solid var(--line);
+  padding: 10px 14px;
+  display: flex; align-items: center; gap: 12px;
+}
+.room-status { font-size: 12.5px; color: var(--muted); margin-right: auto; }
+.room-status.err { color: var(--bad); }
+.room-status.live { color: var(--good); }
+
+/* ===================== Network-loss overlay ===================== */
 .overlay {
   position: fixed; inset: 0; z-index: 50;
   background: rgba(10, 11, 15, .92);
@@ -114,6 +216,8 @@ button.small { margin-left: auto; padding: 3px 9px; font-size: 12px; }
 
 .overlay-msg { margin: 0; font-size: 15px; font-weight: 600; }
 .overlay-sub { margin: 0; font-size: 12.5px; color: var(--muted); }
+
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation: none; }
+  .orb { transition: none; }
 }

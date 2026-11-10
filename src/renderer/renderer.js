@@ -4,16 +4,29 @@ const $ = (id) => document.getElementById(id);
 
 const el = {
   env: $('env'),
+  lobby: $('lobby'),
+  room: $('room'),
+
   micTest: $('mic-test'),
   micStop: $('mic-stop'),
   micSettings: $('mic-settings'),
   micOut: $('mic-settings-out'),
   meter: $('meter-fill'),
+
   start: $('start'),
-  stop: $('stop'),
   status: $('status'),
+
+  cam: $('cam'),
+  camNote: $('cam-note'),
+  orb: $('ai-orb'),
+  aiState: $('ai-state'),
+  meState: $('me-state'),
+  roomStatus: $('room-status'),
+  leave: $('leave'),
+
   transcript: $('transcript'),
   clear: $('clear'),
+
   netlost: $('netlost'),
   netlostSub: $('netlost-sub'),
   netlostEnd: $('netlost-end')
@@ -29,28 +42,108 @@ const AUDIO_CONSTRAINTS = {
   }
 };
 
+const VIDEO_CONSTRAINTS = {
+  video: { width: { ideal: 1280 }, height: { ideal: 720 } }
+};
+
+// --- Device access ---
+
+// One live stream per device. Asking for a second while the first is still
+// open is what makes getUserMedia hang on some Windows audio drivers.
+const liveStreams = { microphone: null, camera: null };
+
+function releaseDevice (kind) {
+  liveStreams[kind]?.getTracks().forEach((track) => track.stop());
+  liveStreams[kind] = null;
+}
+
+// A held device can leave getUserMedia pending forever, so cap the wait.
+function withTimeout (promise, ms, label) {
+  let timer;
+  const expiry = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(
+      `The ${label} did not respond within ${ms / 1000}s. ` +
+      'It may be in use by another application.'
+    )), ms);
+  });
+  return Promise.race([promise, expiry]).finally(() => clearTimeout(timer));
+}
+
+const DEVICE_TIMEOUT_MS = 10000;
+const PERMISSION_TIMEOUT_MS = 5000;
+
+async function openDevice (kind, constraints) {
+  // Timestamped so a stall shows exactly which step never returned.
+  const t0 = performance.now();
+  const mark = (step) =>
+    console.log(`[device:${kind}] ${step} @${Math.round(performance.now() - t0)}ms`);
+
+  // Always start from a released device, never reuse an open stream.
+  releaseDevice(kind);
+  mark('previous stream released');
+
+  const access = await withTimeout(
+    window.urchin.ensureMediaAccess(kind),
+    PERMISSION_TIMEOUT_MS,
+    `${kind} permission check`
+  );
+  mark(`permission check returned "${access.status}"`);
+
+  if (!access.ok) {
+    const err = new Error(
+      `${kind} access is ${access.status}. It has to be granted in the ` +
+      'system settings before it can be used.'
+    );
+    err.kind = kind;
+    err.needsSettings = access.platform === 'darwin';
+    throw err;
+  }
+
+  mark('calling getUserMedia');
+  const stream = await withTimeout(
+    navigator.mediaDevices.getUserMedia(constraints),
+    DEVICE_TIMEOUT_MS,
+    kind
+  );
+  mark('stream acquired');
+
+  liveStreams[kind] = stream;
+  return stream;
+}
+
+const openMic = () => openDevice('microphone', AUDIO_CONSTRAINTS);
+const openCamera = () => openDevice('camera', VIDEO_CONSTRAINTS);
+
+// Labels stay empty until a permission for that kind has been granted,
+// so a blank label is itself a signal.
+async function logDevices (tag) {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const rows = devices
+      .filter((d) => d.kind !== 'audiooutput')
+      .map((d) => ({
+        kind: d.kind,
+        label: d.label || '(hidden until granted)',
+        id: d.deviceId.slice(0, 16)
+      }));
+    console.log(`[devices:${tag}] ${rows.length} capture device(s)`);
+    console.table(rows);
+  } catch (err) {
+    console.warn(`[devices:${tag}] enumerate failed:`, err.message);
+  }
+}
+
+// --- Lobby: microphone diagnostics ---
+
 let micStream = null;
 let meterStop = null;
-
-async function openMic () {
-  const access = await window.urchin.ensureMicAccess();
-  if (!access.ok) {
-    el.micSettings.hidden = access.platform !== 'darwin';
-    throw new Error(
-      `Microphone access ${access.status}. macOS will not ask again — ` +
-      'grant it in System Settings, then try again.'
-    );
-  }
-  return navigator.mediaDevices.getUserMedia(AUDIO_CONSTRAINTS);
-}
 
 function describeTrack (track) {
   const s = track.getSettings();
   const flag = (name) => {
     const v = s[name];
     if (v === undefined) return `  ${name}: (not reported by this platform)`;
-    const cls = v ? 'ok' : 'no';
-    return `  <span class="${cls}">${v ? '✓' : '✗'} ${name}: ${v}</span>`;
+    return `  <span class="${v ? 'ok' : 'no'}">${v ? '✓' : '✗'} ${name}: ${v}</span>`;
   };
 
   return [
@@ -64,15 +157,15 @@ function describeTrack (track) {
     'format:',
     `  sampleRate: ${s.sampleRate ?? '—'}`,
     `  channelCount: ${s.channelCount ?? '—'}`,
-    `  latency: ${s.latency ?? '—'}`,
     '',
     s.echoCancellation
       ? '<span class="ok">AEC is on. Speakers are safe.</span>'
-      : '<span class="no">AEC is OFF — use headphones or the model will interrupt itself.</span>'
+      : '<span class="no">AEC is OFF. Use headphones or the model interrupts itself.</span>'
   ].join('\n');
 }
 
-function startMeter (stream) {
+// Drives a width-based level meter from the stream's peak amplitude.
+function startMeter (stream, onLevel) {
   const ctx = new AudioContext();
   const src = ctx.createMediaStreamSource(stream);
   const analyser = ctx.createAnalyser();
@@ -86,7 +179,7 @@ function startMeter (stream) {
     analyser.getByteTimeDomainData(buf);
     let peak = 0;
     for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
-    el.meter.style.width = Math.min(100, (peak / 128) * 140).toFixed(1) + '%';
+    onLevel(peak / 128);
     raf = requestAnimationFrame(tick);
   };
   tick();
@@ -95,15 +188,7 @@ function startMeter (stream) {
     cancelAnimationFrame(raf);
     src.disconnect();
     ctx.close();
-    el.meter.style.width = '0%';
   };
-}
-
-function closeMic () {
-  meterStop?.();
-  meterStop = null;
-  micStream?.getTracks().forEach((t) => t.stop());
-  micStream = null;
 }
 
 el.micTest.addEventListener('click', async () => {
@@ -111,25 +196,38 @@ el.micTest.addEventListener('click', async () => {
   el.micOut.textContent = 'Requesting…';
   try {
     micStream = await openMic();
-    const track = micStream.getAudioTracks()[0];
-    el.micOut.innerHTML = describeTrack(track);
-    meterStop = startMeter(micStream);
+    el.micOut.innerHTML = describeTrack(micStream.getAudioTracks()[0]);
+    meterStop = startMeter(micStream, (level) => {
+      el.meter.style.width = Math.min(100, level * 140).toFixed(1) + '%';
+    });
     el.micStop.disabled = false;
   } catch (err) {
     el.micOut.innerHTML = `<span class="no">${err.message}</span>`;
+    el.micSettings.hidden = !err.needsSettings;
     el.micTest.disabled = false;
   }
 });
 
 el.micStop.addEventListener('click', () => {
-  closeMic();
+  stopMeter();
+  releaseDevice('microphone');
+  micStream = null;
   el.micStop.disabled = true;
   el.micTest.disabled = false;
 });
 
-el.micSettings.addEventListener('click', () => window.urchin.openMicSettings());
+// Stops the animation only. The stream stays open for the session to reuse.
+function stopMeter () {
+  meterStop?.();
+  meterStop = null;
+  el.meter.style.width = '0%';
+}
 
-// Pulls out the lines worth comparing between the two documents.
+el.micSettings.addEventListener('click', () =>
+  window.urchin.openMediaSettings('microphone'));
+
+// --- SDP diagnostics ---
+
 function summariseSdp (sdp) {
   const lines = sdp.split(/\r?\n/);
   const starting = (prefix) => lines.filter((l) => l.startsWith(prefix));
@@ -144,7 +242,6 @@ function summariseSdp (sdp) {
   };
 }
 
-// Prints one SDP document and keeps the console group collapsed.
 function printSdp (label, sdp) {
   console.groupCollapsed(`[sdp] ${label}`);
   console.log(sdp);
@@ -184,22 +281,11 @@ function readableError (err) {
   }
 }
 
-// --- Realtime session ---
-let pc = null;
-let dc = null;
-let sessionStream = null;
-let audioEl = null;
-let lastOffer = null;
-
-function setStatus (text, kind) {
-  el.status.textContent = text;
-  el.status.className = 'status' + (kind ? ' ' + kind : '');
-}
+// --- Network-loss overlay ---
 
 // How long 'disconnected' may spin before we stop implying recovery.
 // WebRTC can re-establish from 'disconnected'; it cannot from 'failed'.
 const RECONNECT_GRACE_MS = 20000;
-
 let stallTimer = null;
 
 function showNetworkOverlay (terminal) {
@@ -230,6 +316,31 @@ function hideNetworkOverlay () {
   el.netlostEnd.hidden = true;
 }
 
+// --- Status helpers ---
+
+function setStatus (text, kind) {
+  el.status.textContent = text;
+  el.status.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+function setRoomStatus (text, kind) {
+  el.roomStatus.textContent = text;
+  el.roomStatus.className = 'room-status' + (kind ? ' ' + kind : '');
+}
+
+function setAiState (text, kind) {
+  el.aiState.textContent = text;
+  el.aiState.className = 'tile-state' + (kind ? ' ' + kind : '');
+  el.orb.classList.toggle('offline', kind === 'err');
+}
+
+function setMeState (text, kind) {
+  el.meState.textContent = text;
+  el.meState.className = 'tile-state' + (kind ? ' ' + kind : '');
+}
+
+// --- Transcript ---
+
 const turns = new Map();
 
 function writeTurn (id, who, text, append) {
@@ -251,42 +362,122 @@ function writeTurn (id, who, text, append) {
 function handleEvent (event) {
   const t = event.type || '';
 
-  // Assistant speech, streamed as it is spoken.
   if (t.endsWith('output_audio_transcript.delta')) {
     writeTurn(event.item_id || event.response_id, 'assistant', event.delta || '', true);
     return;
   }
 
-  // Candidate speech, once the transcription settles.
   if (t.includes('input_audio_transcription')) {
     const text = event.transcript ?? event.delta ?? '';
-    if (text) writeTurn(event.item_id || 'user-' + Date.now(), 'user', text, t.endsWith('delta'));
+    if (text) {
+      writeTurn(event.item_id || 'user-' + Date.now(), 'user', text, t.endsWith('delta'));
+    }
     return;
   }
 
   if (t === 'error') {
-    setStatus('Session error: ' + (event.error?.message || 'unknown'), 'err');
-    console.error('Realtime error', event);
+    setAiState('Error', 'err');
+    setRoomStatus('Session error: ' + (event.error?.message || 'unknown'), 'err');
     return;
   }
 
   console.debug('[realtime]', t, event);
 }
 
+// --- Room view ---
+
+let camStream = null;
+let orbStop = null;
+
+function enterRoom () {
+  // The lobby meter is hidden now, so stop its animation frame loop.
+  stopMeter();
+  el.lobby.hidden = true;
+  el.room.hidden = false;
+}
+
+function leaveRoom () {
+  el.room.hidden = true;
+  el.lobby.hidden = false;
+}
+
+// Camera failure is not fatal. The interview can run without a preview.
+async function startCamera () {
+  try {
+    camStream = await openCamera();
+    el.cam.srcObject = camStream;
+    el.camNote.hidden = true;
+    setMeState('Live', 'live');
+  } catch (err) {
+    console.warn('[camera] failed:', err.message);
+    // Show what the OS does expose, so a missing device is distinguishable
+    // from one that is present but held by another application.
+    logDevices('after camera failure');
+    setMeState('Camera unavailable', 'err');
+    el.camNote.textContent = err.message;
+    el.camNote.hidden = false;
+  }
+}
+
+function stopCamera () {
+  releaseDevice('camera');
+  camStream = null;
+  el.cam.srcObject = null;
+  setMeState('Camera off');
+}
+
+// The AI has no video, so its tile reacts to the remote audio level instead.
+function startOrb (stream) {
+  orbStop?.();
+  orbStop = startMeter(stream, (level) => {
+    el.orb.style.transform = `scale(${(1 + Math.min(level, 1) * 0.35).toFixed(3)})`;
+  });
+}
+
+function stopOrb () {
+  orbStop?.();
+  orbStop = null;
+  el.orb.style.transform = 'scale(1)';
+}
+
+// --- Realtime session ---
+
+let pc = null;
+let dc = null;
+let sessionStream = null;
+let audioEl = null;
+let lastOffer = null;
+
 async function startSession () {
   el.start.disabled = true;
   setStatus('Requesting microphone…');
 
+  // The mic is the one device the interview cannot run without.
   try {
     sessionStream = await openMic();
+  } catch (err) {
+    setStatus(err.message, 'err');
+    el.micSettings.hidden = !err.needsSettings;
+    el.start.disabled = false;
+    return;
+  }
 
-    setStatus('Negotiating…');
+  // The room opens on local devices alone, before any network call.
+  enterRoom();
+  setAiState('Connecting…');
+  setRoomStatus('Connecting to the interviewer…');
+  startCamera();
+
+  try {
     pc = new RTCPeerConnection();
 
     // The remote track carries the interviewer's synthesised voice.
     audioEl = new Audio();
     audioEl.autoplay = true;
-    pc.ontrack = (e) => { audioEl.srcObject = e.streams[0]; };
+    pc.ontrack = (e) => {
+      audioEl.srcObject = e.streams[0];
+      startOrb(e.streams[0]);
+    };
 
     for (const track of sessionStream.getAudioTracks()) {
       pc.addTrack(track, sessionStream);
@@ -294,32 +485,34 @@ async function startSession () {
 
     // The data channel must exist before the offer is created.
     dc = pc.createDataChannel('oai-events');
-    dc.addEventListener('open', () => setStatus('Connected — interview running.', 'live'));
+    dc.addEventListener('open', () => {
+      setAiState('Live', 'live');
+      setRoomStatus('Interview running.', 'live');
+    });
     dc.addEventListener('message', (e) => {
       try { handleEvent(JSON.parse(e.data)); } catch { /* non-JSON frame */ }
     });
-    dc.addEventListener('close', () => setStatus('Session closed.'));
+    dc.addEventListener('close', () => setAiState('Disconnected', 'err'));
 
     pc.addEventListener('connectionstatechange', () => {
       if (!pc) return;
       switch (pc.connectionState) {
         case 'connected':
           hideNetworkOverlay();
-          setStatus('Connected — interview running.', 'live');
+          setRoomStatus('Interview running.', 'live');
           break;
 
-        // ICE lost the path but may re-establish on its own. This is the
-        // state the spinner is honest about.
+        // ICE lost the path but may re-establish. The spinner is honest here.
         case 'disconnected':
           showNetworkOverlay(false);
-          setStatus('Connection interrupted.', 'err');
+          setRoomStatus('Connection interrupted.', 'err');
           break;
 
-        // Not recoverable without a fresh handshake. Keep the overlay but
-        // stop pretending it is reconnecting.
+        // Not recoverable without a fresh handshake.
         case 'failed':
           showNetworkOverlay(true);
-          setStatus('Connection failed.', 'err');
+          setAiState('Disconnected', 'err');
+          setRoomStatus('Connection failed.', 'err');
           break;
       }
     });
@@ -336,54 +529,53 @@ async function startSession () {
     await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
 
     printSdp('answer (OpenAI)', answerSdp);
-    // Fire and forget. Logging must never take the session down.
     logSdpExchange(offer.sdp, answerSdp);
-
-    el.stop.disabled = false;
   } catch (err) {
-    // Full error to the console, readable sentence to the status line.
-    console.error('[session] failed to start:', err);
-    setStatus(readableError(err), 'err');
+    // The room stays open. Only the interviewer is unavailable.
+    console.error('[session] handshake failed:', err);
+    setAiState('Unavailable', 'err');
+    setRoomStatus(readableError(err), 'err');
     if (lastOffer) logSdpExchange(lastOffer, null);
-    stopSession();
+    teardownPeer();
   }
 }
 
-function stopSession () {
+// Closes the peer connection only. Camera and room stay as they are.
+function teardownPeer () {
   hideNetworkOverlay();
+  stopOrb();
   dc?.close();
   pc?.close();
   dc = null;
   pc = null;
-  sessionStream?.getTracks().forEach((t) => t.stop());
+  releaseDevice('microphone');
   sessionStream = null;
+  micStream = null;
   if (audioEl) { audioEl.srcObject = null; audioEl = null; }
+}
+
+function endInterview () {
+  teardownPeer();
+  stopCamera();
+  leaveRoom();
   el.start.disabled = false;
-  el.stop.disabled = true;
+  setStatus('Interview ended.');
 }
 
 el.start.addEventListener('click', startSession);
-el.stop.addEventListener('click', () => {
-  stopSession();
-  setStatus('Interview ended.');
-});
-
-el.netlostEnd.addEventListener('click', () => {
-  stopSession();
-  setStatus('Interview ended after connection loss.', 'err');
-});
+el.leave.addEventListener('click', endInterview);
+el.netlostEnd.addEventListener('click', endInterview);
 
 el.clear.addEventListener('click', () => {
   turns.clear();
   el.transcript.innerHTML = '<em>Nothing yet.</em>';
 });
 
-// Report the environment on load, and block the session without a key.
+// Report the environment on load. A missing key no longer blocks the room.
 window.urchin.info().then((info) => {
   el.env.textContent =
     `${info.platform} · ${info.model} · ${info.hasKey ? 'key loaded' : 'no API key'}`;
   if (!info.hasKey) {
-    el.start.disabled = true;
-    setStatus('Set OPENAI_API_KEY in .env to run a live session. Mic test works without it.');
+    setStatus('No OPENAI_API_KEY. The room still opens, but the interviewer will be unavailable.');
   }
 });

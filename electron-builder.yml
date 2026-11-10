@@ -22,6 +22,8 @@ mac:
     NSMicrophoneUsageDescription: >-
       urchin records interview audio so the session can be transcribed and
       reviewed afterward.
+    NSCameraUsageDescription: >-
+      urchin shows the candidate's camera during an interview.
 
 win:
   target: nsis
