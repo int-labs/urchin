@@ -59,6 +59,10 @@ it can be built and QA'd with no working API account. Consequences:
 - A missing microphone does keep the user in the lobby. The interview cannot
   run without it
 - A missing camera is not fatal. The tile reads `Camera unavailable`
+- The camera is optional by choice too. `Start audio call` never
+  requests it, and the gallery drops the candidate tile so only the
+  interviewer shows. That is a choice, not a failure, so nothing reads as
+  an error
 
 The tile must never imply a working interviewer when there is none. A silent
 room that looks healthy is worse than an error.

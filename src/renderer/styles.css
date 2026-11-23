@@ -108,6 +108,11 @@ button.small { margin-left: auto; padding: 3px 9px; font-size: 12px; }
   .gallery { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
 }
 
+/* Audio call: no candidate tile, the interviewer fills the gallery.
+   Placed after the media query so it wins at every window width. */
+#room.audio-only #tile-me { display: none; }
+#room.audio-only .gallery { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+
 .tile {
   position: relative;
   background: #0e1015;

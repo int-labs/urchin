@@ -14,6 +14,7 @@ const el = {
   meter: $('meter-fill'),
 
   start: $('start'),
+  startAudio: $('start-audio'),
   status: $('status'),
 
   cam: $('cam'),
@@ -423,6 +424,8 @@ function stopCamera () {
   releaseDevice('camera');
   camStream = null;
   el.cam.srcObject = null;
+  // Clear any note, so the next interview starts from a clean tile.
+  el.camNote.hidden = true;
   setMeState('Camera off');
 }
 
@@ -448,8 +451,15 @@ let sessionStream = null;
 let audioEl = null;
 let lastOffer = null;
 
-async function startSession () {
-  el.start.disabled = true;
+// Both start buttons lock together, so one interview cannot start twice.
+function setStartEnabled (enabled) {
+  el.start.disabled = !enabled;
+  el.startAudio.disabled = !enabled;
+}
+
+// withCamera: false skips the camera request entirely.
+async function startSession ({ withCamera }) {
+  setStartEnabled(false);
   setStatus('Requesting microphone…');
 
   // The mic is the one device the interview cannot run without.
@@ -458,15 +468,17 @@ async function startSession () {
   } catch (err) {
     setStatus(err.message, 'err');
     el.micSettings.hidden = !err.needsSettings;
-    el.start.disabled = false;
+    setStartEnabled(true);
     return;
   }
 
   // The room opens on local devices alone, before any network call.
+  // Audio calls drop the candidate tile, so only the interviewer shows.
+  el.room.classList.toggle('audio-only', !withCamera);
   enterRoom();
   setAiState('Connecting…');
   setRoomStatus('Connecting to the interviewer…');
-  startCamera();
+  if (withCamera) startCamera();
 
   try {
     pc = new RTCPeerConnection();
@@ -484,7 +496,8 @@ async function startSession () {
     }
 
     // The data channel must exist before the offer is created.
-    dc = pc.createDataChannel('oai-events');
+    const channel = pc.createDataChannel('oai-events');
+    dc = channel;
     dc.addEventListener('open', () => {
       setAiState('Live', 'live');
       setRoomStatus('Interview running.', 'live');
@@ -492,7 +505,11 @@ async function startSession () {
     dc.addEventListener('message', (e) => {
       try { handleEvent(JSON.parse(e.data)); } catch { /* non-JSON frame */ }
     });
-    dc.addEventListener('close', () => setAiState('Disconnected', 'err'));
+    // 'close' fires after teardownPeer() has already set dc to null.
+    // Only an unexpected close may change the label; ours keeps 'Unavailable'.
+    dc.addEventListener('close', () => {
+      if (dc === channel) setAiState('Disconnected', 'err');
+    });
 
     pc.addEventListener('connectionstatechange', () => {
       if (!pc) return;
@@ -558,11 +575,13 @@ function endInterview () {
   teardownPeer();
   stopCamera();
   leaveRoom();
-  el.start.disabled = false;
+  setStartEnabled(true);
   setStatus('Interview ended.');
 }
 
-el.start.addEventListener('click', startSession);
+// Wrapped so the click event is never passed in as the options object.
+el.start.addEventListener('click', () => startSession({ withCamera: true }));
+el.startAudio.addEventListener('click', () => startSession({ withCamera: false }));
 el.leave.addEventListener('click', endInterview);
 el.netlostEnd.addEventListener('click', endInterview);
 
