@@ -1,0 +1,46 @@
+'use strict';
+
+const { getDb } = require('../db');
+const { HttpError } = require('../errors');
+const { toId } = require('../resources');
+const { versionedRouter } = require('./versioned');
+const { loadParts, buildPrompt, hashPrompt, findPublishProblems } = require('../prompt');
+
+// A databank (e.g. "Sales interview") owns databank_versions. Each version picks
+// a persona version and selects items from the shared library by id.
+const router = versionedRouter({
+  parent: { collection: 'databank', path: 'databanks', label: 'Databank' },
+  version: { collection: 'databank_version', path: 'databank-versions', parentField: 'databank_id' },
+  copyFields: [
+    'persona_version_id', 'scoring_framework_id',
+    'context_entry_ids', 'scenario_ids', 'topic_ids'
+  ],
+  onParentCreate: () => ({ created_at: new Date() }),
+
+  findPublishProblems: async (version) => findPublishProblems(version, await loadParts(version)),
+
+  // content_hash fingerprints the prompt as it stood at publish time.
+  // Library edits after this change later prompts; interview snapshots record those
+  onPublish: async (version) => ({
+    content_hash: hashPrompt(buildPrompt(await loadParts(version))),
+    published_at: new Date()
+  })
+});
+
+// Preview of the exact instructions this version would send, for any status.
+// Lists what would block publishing, so the UI can show it before the user tries.
+router.get('/databank-versions/:id/prompt', async (req, res) => {
+  const version = await getDb().collection('databank_version').findOne({ _id: toId(req.params.id) });
+  if (!version) throw new HttpError(404, 'Version not found');
+
+  const parts = await loadParts(version);
+  const text = buildPrompt(parts);
+  res.json({
+    status: version.status,
+    text,
+    hash: hashPrompt(text),
+    problems: await findPublishProblems(version, parts)
+  });
+});
+
+module.exports = router;

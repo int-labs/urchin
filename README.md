@@ -28,6 +28,20 @@ npm start
 **The microphone panel works without an API key.** Use it to confirm echo
 cancellation is active before worrying about anything else.
 
+## Databank API
+
+The personas, databanks and shared library live in MongoDB behind a separate
+server in [`server/`](server/README.md). It runs on its own and listens on
+`127.0.0.1` only, because there is no authentication yet:
+
+```bash
+cd server
+npm install
+npm start
+```
+
+The app does not call it yet. That arrives with the databank UI.
+
 ## Backend stand-in
 
 The Realtime API's *unified interface* requires a trusted server in the
@@ -75,4 +89,5 @@ src/preload/index.js           the only renderer/main bridge
 src/renderer/                  UI, mic diagnostics, WebRTC session
 build/entitlements.*.plist     macOS signing
 electron-builder.yml           packaging
+server/                        databank API (separate process, never packaged)
 ```

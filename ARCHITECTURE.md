@@ -199,6 +199,26 @@ hourly cloud Mac covers it.
 
 Holds the real OpenAI key and the Atlas connection string. Nothing else does.
 
+### Databank API (`server/`, built)
+
+The first piece of the backend: CRUD, versioning and publishing for personas,
+databanks and the shared library, in `urchin_databank`. Endpoints are listed in
+[`server/README.md`](server/README.md). Until auth exists it binds to
+`127.0.0.1` only. The decisions it encodes:
+
+- **Library items are shared and edited in place.** Rules, topics, context
+  entries, scenarios and scoring frameworks have no drafts and no history.
+- **Personas and databanks are versioned.** Only drafts change; publishing
+  archives the live version in the same transaction, and a partial unique index
+  guarantees one published version each.
+- **The publish check is the completeness gate.** Validators allow incomplete
+  drafts (`content: null`, empty frameworks); publishing refuses until nothing a
+  candidate would hear is missing.
+- **The interviewer never sees scoring weights.** The prompt builder reads the
+  framework through a projection of `category` and `allowed_rules`.
+- **The interview snapshot is the record of what was said.** Library edits are
+  not audited, so each interview stores its exact prompt and weights.
+
 ### Local storage
 
 - Audio files on disk, not in the database
