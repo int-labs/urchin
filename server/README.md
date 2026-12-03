@@ -78,6 +78,13 @@ Both version paths also list every version of every parent, newest first:
 | GET | `/api/schema` | Every collection's group, label and fields, from the live validators |
 | GET | `/api/audit-log` | The newest 500 audit entries |
 | GET | `/api/interview-snapshots` | The newest 500 snapshots |
+| POST | `/api/interviews` | `{ "databank_id" }`: starts an interview on its published version. Writes the snapshot, returns `instructions`, `voice` and `matches_published` |
+| GET | `/api/databank-versions/:id/prompt?for=interview` | The preview, with what would block an interview instead of a publish |
+
+Starting refuses with `409` when the databank has nothing published, and `422`
+when the library has changed under it (an entry emptied, an item deleted).
+`matches_published: false` means library edits since publishing changed the
+prompt; the interview still runs, and the snapshot records what was said.
 
 ### Publishing a databank version
 

@@ -52,6 +52,7 @@ export function App() {
       </SidebarHeader>
       <SidebarNav>
         <SidebarSection title="Interview">
+          {/* The databank is chosen in the interview window, just before the call starts */}
           <SidebarItem icon={Camera} label="Start interview" onClick={() => void openInterview()} />
         </SidebarSection>
         {groups.map((group) => (

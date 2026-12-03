@@ -94,7 +94,9 @@ const hashPrompt = (text) => createHash('sha256').update(text).digest('hex');
 
 // What stops a version from going live. Drafts may be incomplete; a published
 // version may not, because candidates hear exactly what it contains.
-async function findPublishProblems (version, parts) {
+// Starting an interview passes requirePublishedPersona: false, since the pinned persona
+// version's text is frozen even after a newer one archives it.
+async function findPublishProblems (version, parts, { requirePublishedPersona = true } = {}) {
   const problems = [];
   const missing = (label, requested = [], found = []) => {
     const gone = requested.length - found.length;
@@ -103,7 +105,7 @@ async function findPublishProblems (version, parts) {
 
   if (!parts.personaVersion) {
     problems.push('The selected persona version does not exist');
-  } else if (parts.personaVersion.status !== 'published') {
+  } else if (requirePublishedPersona && parts.personaVersion.status !== 'published') {
     problems.push(`The persona version is ${parts.personaVersion.status}. Publish it first`);
   }
 

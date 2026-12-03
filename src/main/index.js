@@ -8,7 +8,6 @@ const {
 
 require('dotenv').config();
 
-const INTERVIEWER_PROMPT = require('./interviewer-prompt');
 const databank = require('./databank-access');
 
 // `npm run dev` passes --dev: the databank UI then comes from Vite's dev server
@@ -17,9 +16,25 @@ const DEV_UI_URL = process.argv.includes('--dev') ? 'http://localhost:5173' : nu
 const MODEL = process.env.URCHIN_MODEL || 'gpt-realtime-2.1';
 const VOICE = process.env.URCHIN_VOICE || 'marin';
 
+// Asks the databank server to start the interview. It writes the snapshot and returns
+// the published prompt, so the instructions never pass through the renderer.
+async function startInterview (databankId) {
+  if (typeof databankId !== 'string' || !/^[0-9a-f]{24}$/i.test(databankId)) {
+    throw new Error('Choose a databank before starting');
+  }
+  const { status, body } = await databank.request({
+    method: 'POST', path: '/interviews', body: { databank_id: databankId }
+  });
+  if (status >= 400) {
+    const details = Array.isArray(body?.details) ? ` ${body.details.join('; ')}` : '';
+    throw new Error(`${body?.error ?? `Databank server returned ${status}`}.${details}`);
+  }
+  return body;
+}
+
 // Stands in for the backend. Forwards the renderer's SDP offer to OpenAI
 // using the real key, so no credential ever reaches the renderer.
-async function createSession (sdp) {
+async function createSession (sdp, databankId) {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     throw new Error(
@@ -27,13 +42,17 @@ async function createSession (sdp) {
     );
   }
 
+  // The snapshot is written before OpenAI is called: a failed handshake leaves
+  // a snapshot with no call, never a call with no record of what it was told
+  const interview = await startInterview(databankId);
+
   const form = new FormData();
   form.set('sdp', sdp);
   form.set('session', JSON.stringify({
     type: 'realtime',
     model: MODEL,
-    instructions: INTERVIEWER_PROMPT,
-    audio: { output: { voice: VOICE } }
+    instructions: interview.instructions,
+    audio: { output: { voice: interview.voice || VOICE } }
   }));
 
   const response = await fetch('https://api.openai.com/v1/realtime/calls', {
@@ -114,7 +133,8 @@ function createDatabankWindow () {
   }
 }
 
-// The interview room, in its own window so the databank stays open behind it
+// The interview room, in its own window so the databank stays open behind it.
+// The databank is chosen in the room's lobby, just before the call starts.
 let interviewWindow = null;
 
 function openInterviewWindow () {
@@ -170,11 +190,11 @@ app.whenReady().then(() => {
     return true;
   });
 
-  ipcMain.handle('session:create', (_event, sdp) => {
+  ipcMain.handle('session:create', (_event, sdp, databankId) => {
     if (typeof sdp !== 'string' || !sdp.trim()) {
       throw new Error('An SDP offer is required');
     }
-    return createSession(sdp);
+    return createSession(sdp, databankId);
   });
 
   // Writes both SDP documents to logs/ so a session can be read afterwards.

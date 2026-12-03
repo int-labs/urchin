@@ -14,8 +14,11 @@ Not built yet — these wait on HR's requirements:
 - SQLite + outbox
 - Report generation and the Atlas write
 - The real backend (see *Backend stand-in* below)
-- The scoring rubric — placeholder lives in
-  [`src/main/interviewer-prompt.js`](src/main/interviewer-prompt.js)
+- The evaluator that scores a transcript with the snapshot's weights
+
+The interviewer's prompt comes from the databank: the interview window's
+lobby picks a databank, and its published version is what the interviewer is
+told.
 
 ## Running it
 
@@ -104,7 +107,6 @@ Windows has no equivalent, so a green run here is no evidence either way.
 ```
 src/main/index.js              windows, mic permission, backend stand-in
 src/main/databank-access.js    role check and forwarding for databank calls
-src/main/interviewer-prompt.js HR's rubric goes here
 src/preload/index.js           the only renderer/main bridge
 src/renderer/                  interview room: mic diagnostics, WebRTC session
 src/databank/                  databank UI (React, built to out/databank)

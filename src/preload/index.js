@@ -7,7 +7,8 @@ contextBridge.exposeInMainWorld('urchin', {
   info: () => ipcRenderer.invoke('app:info'),
   ensureMediaAccess: (kind) => ipcRenderer.invoke('media:ensure', kind),
   openMediaSettings: (kind) => ipcRenderer.invoke('media:openSettings', kind),
-  createSession: (sdp) => ipcRenderer.invoke('session:create', sdp),
+  // The databank's id only: main asks the server for the prompt, never the renderer
+  createSession: (sdp, databankId) => ipcRenderer.invoke('session:create', sdp, databankId),
   logSdp: (pair) => ipcRenderer.invoke('debug:logSdp', pair),
 
   // Databank UI. Calls go through main, which checks the role before forwarding

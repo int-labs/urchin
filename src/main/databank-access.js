@@ -7,7 +7,7 @@ const SERVER = process.env.URCHIN_SERVER_URL || `http://127.0.0.1:${process.env.
 
 // admin: full CRUD. member: create and read only, and create only where listed.
 // Update and delete (publish, archive and reorder are updates) are admin only.
-const MEMBER_CREATE = new Set(['persona', 'persona_version', 'scenario']);
+const MEMBER_CREATE = new Set(['persona', 'persona_version', 'scenario', 'interview_snapshot']);
 const ROLES = ['admin', 'member'];
 
 function currentRole () {
@@ -55,6 +55,9 @@ function classify (method, path) {
     }
     return null;
   }
+
+  // Starting an interview writes its snapshot
+  if (method === 'POST' && a === 'interviews' && p.length === 1) return { action: 'create', collection: 'interview_snapshot' };
 
   if (a === 'library' && LIBRARY.includes(b)) {
     if (method === 'POST' && p.length === 2) return { action: 'create', collection: b };

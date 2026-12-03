@@ -46,6 +46,13 @@
           even when the interviewer cannot connect. Without a camera, the
           interview runs on audio alone.
         </p>
+        <!-- The databank's published version sets the persona, rules, topics and scenarios -->
+        <label class="field">
+          <span>Databank</span>
+          <select id="databank" disabled><option value="">Loading…</option></select>
+        </label>
+        <dl id="databank-summary" class="summary" hidden></dl>
+        <ul id="databank-problems" class="problems" hidden></ul>
         <div class="row">
           <button id="start">Start video call</button>
           <button id="start-audio">Start audio call</button>

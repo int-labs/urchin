@@ -16,6 +16,9 @@ const el = {
   start: $('start'),
   startAudio: $('start-audio'),
   status: $('status'),
+  databank: $('databank'),
+  databankSummary: $('databank-summary'),
+  databankProblems: $('databank-problems'),
 
   cam: $('cam'),
   camNote: $('cam-note'),
@@ -452,9 +455,15 @@ let audioEl = null;
 let lastOffer = null;
 
 // Both start buttons lock together, so one interview cannot start twice.
+// They also wait for a databank that is ready to run.
+let startAllowed = true;
+
 function setStartEnabled (enabled) {
-  el.start.disabled = !enabled;
-  el.startAudio.disabled = !enabled;
+  startAllowed = enabled;
+  const ready = enabled && databankReady();
+  el.start.disabled = !ready;
+  el.startAudio.disabled = !ready;
+  el.databank.disabled = !enabled || el.databank.options.length <= 1;
 }
 
 // withCamera: false skips the camera request entirely.
@@ -542,7 +551,7 @@ async function startSession ({ withCamera }) {
     printSdp('offer (this app)', offer.sdp);
 
     // Handshake goes through the main process, which holds the API key.
-    const answerSdp = await window.urchin.createSession(offer.sdp);
+    const answerSdp = await window.urchin.createSession(offer.sdp, chosen.databankId);
     await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
 
     printSdp('answer (OpenAI)', answerSdp);
@@ -598,3 +607,106 @@ window.urchin.info().then((info) => {
     setStatus('No OPENAI_API_KEY. The room still opens, but the interviewer will be unavailable.');
   }
 });
+
+// --- Databank choice ---
+
+// What the start buttons will run: the chosen databank and whether it can start
+const chosen = { databankId: null, problems: null };
+
+function databankReady () {
+  return Boolean(chosen.databankId) && Array.isArray(chosen.problems) && chosen.problems.length === 0;
+}
+
+// Reads go through main, which applies the same role check as the databank window
+async function databankGet (path) {
+  const { status, body } = await window.urchin.databank.request('GET', path);
+  if (status >= 400) throw new Error(body?.error ?? `Databank server returned ${status}`);
+  return body;
+}
+
+const catalog = {};
+
+async function loadDatabanks () {
+  try {
+    const [databanks, versions, personaVersions, personas, frameworks, topics, scenarios] = await Promise.all([
+      databankGet('/databanks'), databankGet('/databank-versions'), databankGet('/persona-versions'),
+      databankGet('/personas'), databankGet('/library/scoring_framework'),
+      databankGet('/library/topics'), databankGet('/library/scenario')
+    ]);
+    Object.assign(catalog, { versions, personaVersions, personas, frameworks, topics, scenarios });
+
+    // Only databanks with a live version can start an interview
+    const live = databanks.filter((d) => versions.some((v) => v.databank_id === d._id && v.status === 'published'));
+    el.databank.replaceChildren(new Option(live.length ? 'Choose a databank…' : 'No databank is published yet', ''));
+    for (const d of live) el.databank.append(new Option(d.name || 'Untitled databank', d._id));
+  } catch (err) {
+    el.databank.replaceChildren(new Option('Databank unavailable', ''));
+    setStatus(err.message, 'err');
+  }
+  setStartEnabled(startAllowed);
+}
+
+// Built with textContent only: names come from the database, never trusted as HTML
+function showSummary (rows) {
+  el.databankSummary.replaceChildren();
+  for (const [label, value] of rows) {
+    const dt = document.createElement('dt');
+    const dd = document.createElement('dd');
+    dt.textContent = label;
+    dd.textContent = value || 'None';
+    el.databankSummary.append(dt, dd);
+  }
+  el.databankSummary.hidden = rows.length === 0;
+}
+
+function showProblems (problems) {
+  el.databankProblems.replaceChildren(...problems.map((p) => {
+    const li = document.createElement('li');
+    li.textContent = p;
+    return li;
+  }));
+  el.databankProblems.hidden = problems.length === 0;
+}
+
+el.databank.addEventListener('change', async () => {
+  const databankId = el.databank.value || null;
+  Object.assign(chosen, { databankId, problems: null });
+  showProblems([]);
+  setStartEnabled(startAllowed);
+
+  const version = catalog.versions?.find((v) => v.databank_id === databankId && v.status === 'published');
+  if (!version) {
+    showSummary([]);
+    return;
+  }
+
+  const names = (list, ids, field) => (list ?? []).filter((x) => ids?.includes(x._id)).map((x) => x[field]).join(', ');
+  const pv = catalog.personaVersions?.find((p) => p._id === version.persona_version_id);
+  const persona = catalog.personas?.find((p) => p._id === pv?.persona_id);
+  const framework = catalog.frameworks?.find((f) => f._id === version.scoring_framework_id);
+  showSummary([
+    ['Interviewer', [persona?.display_name, pv?.title].filter(Boolean).join(', ')],
+    ['Voice', pv?.voice],
+    ['Language', pv?.language],
+    ['Topics', names(catalog.topics, version.topic_ids, 'topic_name')],
+    ['Context entries', String(version.context_entry_ids?.length ?? 0)],
+    ['Scenarios', names(catalog.scenarios, version.scenario_ids, 'title')],
+    ['Scoring', framework?.category]
+  ]);
+
+  // The same check the server runs on start, so a broken databank is caught here
+  try {
+    const preview = await databankGet(`/databank-versions/${version._id}/prompt?for=interview`);
+    if (chosen.databankId !== databankId) return;
+    chosen.problems = preview.problems;
+    showProblems(preview.problems);
+  } catch (err) {
+    chosen.problems = [err.message];
+    showProblems(chosen.problems);
+  }
+  setStartEnabled(startAllowed);
+});
+
+// Locks the start buttons at once; they open when a ready databank is chosen
+setStartEnabled(startAllowed);
+loadDatabanks();

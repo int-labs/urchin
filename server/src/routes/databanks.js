@@ -28,18 +28,19 @@ const router = versionedRouter({
 });
 
 // Preview of the exact instructions this version would send, for any status.
-// Lists what would block publishing, so the UI can show it before the user tries.
+// Lists what would block publishing (or with ?for=interview, starting an interview).
 router.get('/databank-versions/:id/prompt', async (req, res) => {
   const version = await getDb().collection('databank_version').findOne({ _id: toId(req.params.id) });
   if (!version) throw new HttpError(404, 'Version not found');
 
   const parts = await loadParts(version);
   const text = buildPrompt(parts);
+  const forInterview = req.query.for === 'interview';
   res.json({
     status: version.status,
     text,
     hash: hashPrompt(text),
-    problems: await findPublishProblems(version, parts)
+    problems: await findPublishProblems(version, parts, { requirePublishedPersona: !forInterview })
   });
 });
 

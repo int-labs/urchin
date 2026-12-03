@@ -241,6 +241,22 @@ second window from "Start interview".
   reordering count as updates). The audit log and snapshots are admin only.
   The role comes from `URCHIN_ROLE` until a login exists. The server itself is
   still open to anything on the machine, so this is a UI boundary, not security.
+- **Start interview is one choice: the databank.** Its published version
+  already fixes the persona, rules, topics and scenarios, so an interview only
+  runs on something that passed the publish check. The choice lives in the
+  interview window's lobby, just above the Start buttons, so the window is not
+  bound to a databank and the last check happens right before the call. The
+  lobby lists only databanks with a published version, shows who the
+  interviewer is, and asks the server for problems (`?for=interview`) before
+  enabling Start. Pressing Start calls
+  `POST /api/interviews`, which rebuilds the prompt, refuses if the library
+  has since broken it (an emptied entry, a deleted scenario), writes the
+  `interview_snapshot`, and returns the instructions and the persona's voice
+  to main, which sends them to OpenAI. The renderer never handles the prompt.
+  An archived persona version does not block a start: the databank version
+  pins it, and versions never change. The snapshot is written before the
+  OpenAI handshake, so a failed handshake leaves a snapshot with no call,
+  never a call with no record.
 - **Two copies of React exist on disk** (the design system keeps its own for
   Storybook). Vite's `dedupe` and the `paths` in `tsconfig.json` make the app
   use one.

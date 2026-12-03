@@ -25,6 +25,7 @@ async function main () {
   app.use('/api', require('./routes/personas'));
   app.use('/api', require('./routes/databanks'));
   app.use('/api', require('./routes/records'));
+  app.use('/api', require('./routes/interviews'));
 
   app.use((req, res, next) => next(new HttpError(404, `No route for ${req.method} ${req.path}`)));
   app.use(errorHandler);
