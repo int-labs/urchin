@@ -9,6 +9,10 @@ const {
 require('dotenv').config();
 
 const INTERVIEWER_PROMPT = require('./interviewer-prompt');
+const databank = require('./databank-access');
+
+// `npm run dev` passes --dev: the databank UI then comes from Vite's dev server
+const DEV_UI_URL = process.argv.includes('--dev') ? 'http://localhost:5173' : null;
 
 const MODEL = process.env.URCHIN_MODEL || 'gpt-realtime-2.1';
 const VOICE = process.env.URCHIN_VOICE || 'marin';
@@ -89,11 +93,12 @@ async function ensureMediaAccess (kind) {
   };
 }
 
-function createWindow () {
+// The home window: the databank UI, built by Vite from src/databank/
+function createDatabankWindow () {
   const win = new BrowserWindow({
-    width: 1000,
+    width: 1100,
     height: 820,
-    backgroundColor: '#13151a',
+    backgroundColor: '#f8fafc',
     title: 'urchin',
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'index.js'),
@@ -102,7 +107,34 @@ function createWindow () {
     }
   });
 
-  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  if (DEV_UI_URL) {
+    win.loadURL(DEV_UI_URL);
+  } else {
+    win.loadFile(path.join(__dirname, '..', '..', 'out', 'databank', 'index.html'));
+  }
+}
+
+// The interview room, in its own window so the databank stays open behind it
+let interviewWindow = null;
+
+function openInterviewWindow () {
+  if (interviewWindow && !interviewWindow.isDestroyed()) {
+    interviewWindow.focus();
+    return;
+  }
+  interviewWindow = new BrowserWindow({
+    width: 1000,
+    height: 820,
+    backgroundColor: '#13151a',
+    title: 'urchin interview',
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'index.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  interviewWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  interviewWindow.on('closed', () => { interviewWindow = null; });
 }
 
 app.whenReady().then(() => {
@@ -174,10 +206,15 @@ app.whenReady().then(() => {
     platform: process.platform
   }));
 
-  createWindow();
+  // The databank UI's only way to the server. Main checks the role first
+  ipcMain.handle('databank:request', (_event, call) => databank.request(call ?? {}));
+  ipcMain.handle('databank:access', () => databank.describeAccess());
+  ipcMain.handle('interview:open', () => openInterviewWindow());
+
+  createDatabankWindow();
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) createDatabankWindow();
   });
 });
 

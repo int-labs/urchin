@@ -4,7 +4,11 @@ directories:
   output: dist
   buildResources: build
 files:
-  - src/**/*
+  - src/main/**/*
+  - src/preload/**/*
+  - src/renderer/**/*
+  # The databank UI ships built; its sources and the design system are build inputs only
+  - out/databank/**/*
   - package.json
 
 mac:

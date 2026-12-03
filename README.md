@@ -40,7 +40,26 @@ npm install
 npm start
 ```
 
-The app does not call it yet. That arrives with the databank UI.
+## Databank UI
+
+The app opens on the databank: every collection in a sidebar drawer, a list per
+collection, and a form per record, built from the design system in
+[`design-system/`](design-system/README.md). Start the server first, then:
+
+```bash
+npm start            # builds the UI into out/databank, then opens the app
+```
+
+For working on the UI, run Vite and the app side by side; edits reload live:
+
+```bash
+npm run dev:ui       # terminal 1: Vite on localhost:5173
+npm run dev          # terminal 2: the app, loading from Vite
+npm run typecheck    # checks every design-system prop the UI uses
+```
+
+`URCHIN_ROLE` in `.env` picks the role until a login exists: `admin` can do
+everything, `member` (the default) can only create and read.
 
 ## Backend stand-in
 
@@ -83,10 +102,13 @@ Windows has no equivalent, so a green run here is no evidence either way.
 ## Layout
 
 ```
-src/main/index.js              window, mic permission, backend stand-in
+src/main/index.js              windows, mic permission, backend stand-in
+src/main/databank-access.js    role check and forwarding for databank calls
 src/main/interviewer-prompt.js HR's rubric goes here
 src/preload/index.js           the only renderer/main bridge
-src/renderer/                  UI, mic diagnostics, WebRTC session
+src/renderer/                  interview room: mic diagnostics, WebRTC session
+src/databank/                  databank UI (React, built to out/databank)
+design-system/                 Stratagem design system, used by the databank UI
 build/entitlements.*.plist     macOS signing
 electron-builder.yml           packaging
 server/                        databank API (separate process, never packaged)

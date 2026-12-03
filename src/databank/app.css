@@ -1,0 +1,5 @@
+/* Replaces @import "tailwindcss": the tokens, the allowed utilities, fonts, reset */
+@import "@stratagem/design-system/styles.css";
+
+/* This app's own classes, alongside the design system's */
+@source "./";

@@ -1,0 +1,32 @@
+{
+  // Type-checks the databank UI and the design-system sources it imports. Vite only strips
+  // types, so `npm run typecheck` is what catches a wrong prop name.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noUncheckedIndexedAccess": true,
+    "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["vite/client"],
+    // One copy of React's types, as Vite's dedupe gives one React at runtime. The design
+    // system's own node_modules has a second copy for Storybook, and the two don't mix.
+    "paths": {
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"],
+      "react-dom": ["./node_modules/@types/react-dom"],
+      "react-dom/*": ["./node_modules/@types/react-dom/*"],
+      "csstype": ["./node_modules/csstype"]
+    }
+  },
+  "include": ["src/databank"]
+}

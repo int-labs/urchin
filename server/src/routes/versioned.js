@@ -88,6 +88,11 @@ function versionedRouter (config) {
     res.status(201).json({ _id: insertedId, ...doc });
   });
 
+  // Every version of every parent, newest first, for the UI's list of all versions
+  router.get(`/${version.path}`, async (req, res) => {
+    res.json(await versions().find().sort({ _id: -1 }).toArray());
+  });
+
   router.get(`/${version.path}/:id`, async (req, res) => {
     res.json(await mustFind(versions(), req.params.id, 'Version'));
   });

@@ -219,6 +219,32 @@ databanks and the shared library, in `urchin_databank`. Endpoints are listed in
 - **The interview snapshot is the record of what was said.** Library edits are
   not audited, so each interview stores its exact prompt and weights.
 
+### Databank UI (`src/databank/`, built)
+
+The app's home window. React and the Stratagem design system
+(`design-system/`), built by Vite into `out/databank/`, which the main process
+loads from disk. The interview room keeps its own plain page and opens in a
+second window from "Start interview".
+
+- **Generic, driven by the database.** `GET /api/schema` turns each
+  collection's `$jsonSchema` validator into a field list; the UI picks a control
+  per type (enum → Select, string → TextField, prose → TextArea, id → Combobox,
+  ids → checkboxes, list of objects → rows). A new validator field shows up
+  without UI code.
+- **The renderer never reaches the server.** Every call goes through the
+  preload bridge to main (`databank:request`), so the page needs no network
+  access and its CSP stays `connect-src 'self'`.
+- **Roles are enforced in main, not the page.** `src/main/databank-access.js`
+  maps each call to a collection and CRUD action and refuses what the role may
+  not do. Admin: everything. Member: read, and create personas, persona
+  versions and scenarios; never update or delete (publish, archive and
+  reordering count as updates). The audit log and snapshots are admin only.
+  The role comes from `URCHIN_ROLE` until a login exists. The server itself is
+  still open to anything on the machine, so this is a UI boundary, not security.
+- **Two copies of React exist on disk** (the design system keeps its own for
+  Storybook). Vite's `dedupe` and the `paths` in `tsconfig.json` make the app
+  use one.
+
 ### Local storage
 
 - Audio files on disk, not in the database

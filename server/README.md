@@ -68,6 +68,17 @@ Databank versions add one route:
 |---|---|---|
 | GET | `/api/databank-versions/:id/prompt` | The exact instructions this version would send, its hash, and anything blocking publish |
 
+Both version paths also list every version of every parent, newest first:
+`GET /api/persona-versions`, `GET /api/databank-versions`.
+
+### For the UI
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/api/schema` | Every collection's group, label and fields, from the live validators |
+| GET | `/api/audit-log` | The newest 500 audit entries |
+| GET | `/api/interview-snapshots` | The newest 500 snapshots |
+
 ### Publishing a databank version
 
 Drafts may be incomplete. Publishing refuses with `422` and a list of problems until:

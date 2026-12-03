@@ -5,15 +5,29 @@
   "description": "AI interview app — Electron shell with an LLM interviewer over WebRTC",
   "main": "src/main/index.js",
   "scripts": {
-    "start": "electron .",
-    "dist:mac": "electron-builder --mac",
-    "dist:win": "electron-builder --win"
+    "start": "npm run build:ui && electron .",
+    "dev": "electron . --dev",
+    "dev:ui": "vite --config vite.config.mjs",
+    "build:ui": "vite build --config vite.config.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "dist:mac": "npm run build:ui && electron-builder --mac",
+    "dist:win": "npm run build:ui && electron-builder --win"
   },
   "dependencies": {
     "dotenv": "^18.0.9"
   },
   "devDependencies": {
+    "@stratagem/design-system": "file:design-system",
+    "@tailwindcss/vite": "4.3.3",
+    "@types/react": "18.3.31",
+    "@types/react-dom": "18.3.7",
+    "@vitejs/plugin-react": "5.2.0",
     "electron": "^45.2.3",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "5.9.3",
+    "vite": "6.4.3"
   }
 }
