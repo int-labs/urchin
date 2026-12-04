@@ -7,6 +7,7 @@ const el = {
   lobby: $('lobby'),
   room: $('room'),
 
+  micDevice: $('mic-device'),
   micTest: $('mic-test'),
   micStop: $('mic-stop'),
   micSettings: $('mic-settings'),
@@ -115,7 +116,19 @@ async function openDevice (kind, constraints) {
   return stream;
 }
 
-const openMic = () => openDevice('microphone', AUDIO_CONSTRAINTS);
+// exact, not ideal: a missing device should fail loudly, not fall back to another mic
+async function openMic () {
+  const deviceId = el.micDevice.value;
+  const audio = deviceId ? { ...AUDIO_CONSTRAINTS.audio, deviceId: { exact: deviceId } } : AUDIO_CONSTRAINTS.audio;
+  try {
+    return await openDevice('microphone', { audio });
+  } catch (err) {
+    if (err.name !== 'OverconstrainedError') throw err;
+    // Chromium can throw this with an empty message, so give it one
+    listMics();
+    throw new Error('The chosen input device is no longer available. Pick another one and try again.');
+  }
+}
 const openCamera = () => openDevice('camera', VIDEO_CONSTRAINTS);
 
 // Labels stay empty until a permission for that kind has been granted,
@@ -200,6 +213,8 @@ el.micTest.addEventListener('click', async () => {
   el.micOut.textContent = 'Requesting…';
   try {
     micStream = await openMic();
+    // Names only appear once a mic has been opened, so refresh the list
+    listMics();
     el.micOut.innerHTML = describeTrack(micStream.getAudioTracks()[0]);
     meterStop = startMeter(micStream, (level) => {
       el.meter.style.width = Math.min(100, level * 140).toFixed(1) + '%';
@@ -229,6 +244,43 @@ function stopMeter () {
 
 el.micSettings.addEventListener('click', () =>
   window.urchin.openMediaSettings('microphone'));
+
+// --- Lobby: input device choice ---
+
+const MIC_KEY = 'urchin.micDeviceId';
+
+// "default" is skipped because the first option already means the system default
+async function listMics () {
+  let mics = [];
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    mics = devices.filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default');
+  } catch (err) {
+    console.warn('[devices] enumerate failed:', err.message);
+  }
+
+  let wanted = el.micDevice.value;
+  if (!wanted) {
+    try { wanted = localStorage.getItem(MIC_KEY) || ''; } catch { /* storage blocked */ }
+  }
+
+  const options = mics.map((d, i) => new Option(d.label || `Microphone ${i + 1}`, d.deviceId));
+  el.micDevice.replaceChildren(new Option('System default', ''), ...options);
+  // An unplugged choice falls back to the default instead of failing the next call
+  el.micDevice.value = mics.some((d) => d.deviceId === wanted) ? wanted : '';
+}
+
+el.micDevice.addEventListener('change', () => {
+  try { localStorage.setItem(MIC_KEY, el.micDevice.value); } catch { /* storage blocked */ }
+  // A running test restarts on the new device, so the meter shows the right one
+  if (micStream) {
+    el.micStop.click();
+    el.micTest.click();
+  }
+});
+
+navigator.mediaDevices.addEventListener('devicechange', listMics);
+listMics();
 
 // --- SDP diagnostics ---
 

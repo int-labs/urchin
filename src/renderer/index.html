@@ -27,6 +27,11 @@
           <strong>echoCancellation: true</strong> is the one that matters, or the
           model hears its own voice through the speakers and interrupts itself.
         </p>
+        <!-- The interview uses whichever input is chosen here -->
+        <label class="field">
+          <span>Input device</span>
+          <select id="mic-device"><option value="">System default</option></select>
+        </label>
         <div class="row">
           <button id="mic-test">Test microphone</button>
           <button id="mic-stop" class="ghost" disabled>Stop</button>
