@@ -115,4 +115,6 @@ On success it stores `content_hash`, the SHA-256 of the prompt at that moment.
 - **The "say you don't know" rule lives in code** (`GAP_RULE` in `prompt.js`), so it
   can't be deleted from the UI. Its wording is neutral; anything specific, such as
   "the hiring team will follow up", belongs in the databank as a rule or scenario.
+  It allows small everyday details, so a role-play character can say how old their
+  father is, but never anything that changes the situation.
 - **Status changes only through `/publish` and `/archive`**, never through PATCH.

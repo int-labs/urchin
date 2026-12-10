@@ -4,10 +4,12 @@ const { createHash } = require('node:crypto');
 const { getDb } = require('./db');
 
 // Always appended and never stored, so the UI can't delete it: the "only answer
-// from the databank" guarantee. Neutral, so it suits an interviewer or a role-play
-const GAP_RULE =
-  'If something is not covered by the material above, do not invent facts. ' +
-  'Say you do not know, in the way the person described here would.';
+// from the databank" guarantee. Small details may be filled in so a character stays real
+const GAP_RULE = [
+  '- Small everyday details that fit who you are and the material above may be filled in naturally, and kept the same for the rest of the conversation.',
+  '- Never invent anything that would change the situation: new events, people, numbers, dates, decisions or promises.',
+  '- If the person you are playing would not know the answer, say so, in their words.'
+];
 
 // Fixed for every databank, following OpenAI's realtime prompting guide
 const UNCLEAR_AUDIO = [
@@ -74,8 +76,12 @@ function buildPrompt ({ persona, personaVersion: pv, rules = [], entries = [], e
     lines.push(`# ${title}`, ...body);
   };
 
-  // First, so everything after it is read in the light of what the conversation is for
-  if (objectives.length) section('Role and objective', objectives.map((o) => `- ${o.role_objective}`));
+  // First, so everything after it is read in the light of what the conversation is for.
+  // Numbered when there are several, so "What you know" can point back to them
+  const several = objectives.length > 1;
+  if (objectives.length) {
+    section('Role and objective', objectives.map((o, i) => (several ? `${i + 1}. ${o.role_objective}` : o.role_objective)));
+  }
 
   if (persona && pv) {
     section('Who you are', [
@@ -96,7 +102,10 @@ function buildPrompt ({ persona, personaVersion: pv, rules = [], entries = [], e
     for (const o of entryObjectives) {
       const inObjective = ready.filter((e) => e.role_objective_id.equals(o._id));
       if (!inObjective.length) continue;
-      body.push(`## ${o.role_objective}`);
+      // A selected objective was already read above: point back instead of repeating it
+      const selected = objectives.findIndex((s) => s._id.equals(o._id));
+      if (selected === -1) body.push(`## ${o.role_objective}`);
+      else if (several) body.push(`## For role and objective ${selected + 1}`);
       for (const e of inObjective) {
         body.push(e.question ? `- Q: ${e.question}\n  A: ${e.content}` : `- ${e.content}`);
       }
@@ -114,7 +123,7 @@ function buildPrompt ({ persona, personaVersion: pv, rules = [], entries = [], e
   }
 
   section('Unclear audio', UNCLEAR_AUDIO);
-  section('If something is not covered', [GAP_RULE]);
+  section('If something is not covered', GAP_RULE);
   return lines.join('\n');
 }
 
