@@ -84,6 +84,26 @@ Both version paths also list every version of every parent, newest first:
 | POST | `/api/interviews` | `{ "databank_id" }`: starts an interview on its published version. Writes the snapshot, returns `instructions`, `voice` and `matches_published` |
 | GET | `/api/databank-versions/:id/prompt?for=interview` | The preview, with what would block an interview instead of a publish |
 
+### Interviews: transcripts and scores
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/api/interviews` | Every interview, newest first, with databank name, turn count and score |
+| GET | `/api/interviews/:id` | One interview: snapshot, flow step names, transcript in order, evaluation |
+| POST | `/api/interviews/:id/turns` | `{ item_id, speaker: "ai" \| "subject", text, seq }`: one finished turn. Sending the same `item_id` again replaces it |
+| POST | `/api/interviews/:id/end` | Sets `ended_at` and starts the observer, unless the subject said nothing or it was already scored |
+| POST | `/api/interviews/:id/evaluate` | Scores again, replacing the earlier result |
+
+The **observer** (`src/observer.js`) scores the subject after the call with a text model,
+`URCHIN_EVAL_MODEL` (default `gpt-5.4-mini`). It reads the snapshot's prompt, the flow's
+step names, the criteria from `weights_snapshot` and the transcript, and returns a 1 to 5
+score per criterion with quotes, the stage reached and a summary. Code, not the model,
+checks there is one score per criterion, computes the weighted total, and marks each quote
+`found` only if it appears in what the subject said. A failure is stored on the evaluation.
+
+`scripts/add-interview-records.js` creates `interview_turn` and `evaluation` and adds
+`ended_at` to snapshots. It is safe to run again.
+
 Starting refuses with `409` when the databank has nothing published, and `422`
 when the library has changed under it (an entry emptied, an item deleted).
 `matches_published: false` means library edits since publishing changed the
@@ -112,6 +132,7 @@ On success it stores `content_hash`, the SHA-256 of the prompt at that moment.
 
 - **The interviewer never sees the weights.** `prompt.js` reads the scoring framework
   with a projection of `category` and `allowed_rules` only. Keep it that way.
+  Only the observer, after the call, reads them, from the snapshot.
 - **The "say you don't know" rule lives in code** (`GAP_RULE` in `prompt.js`), so it
   can't be deleted from the UI. Its wording is neutral; anything specific, such as
   "the hiring team will follow up", belongs in the databank as a rule or scenario.

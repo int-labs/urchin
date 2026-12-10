@@ -9,6 +9,7 @@ import {
   Layers,
   ListChecks,
   MessageSquareText,
+  MessagesSquare,
   Scale,
   Target,
   UserRound,
@@ -17,6 +18,7 @@ import {
 } from "@stratagem/design-system/icons";
 import { can, openInterview, type CollectionSchema } from "./api";
 import { CollectionPage } from "./CollectionPage";
+import { InterviewsPage } from "./InterviewsPage";
 import { RecordPage } from "./RecordPage";
 import { hrefOf, useRoute } from "./router";
 import { useStore } from "./store";
@@ -54,6 +56,7 @@ export function App() {
         <SidebarSection title="Interview">
           {/* The databank is chosen in the interview window, just before the call starts */}
           <SidebarItem icon={Camera} label="Start interview" onClick={() => void openInterview()} />
+          <SidebarItem icon={MessagesSquare} label="Interviews" href={hrefOf("interviews")} active={route.collection === "interviews"} />
         </SidebarSection>
         {groups.map((group) => (
           <SidebarSection key={group} title={group}>
@@ -75,7 +78,8 @@ export function App() {
           {error}
         </Alert>
       ) : null}
-      <Page schema={current} id={route.id} ready={schemas.length > 0} />
+      {/* Interviews has its own page; every other route is a collection */}
+      {route.collection === "interviews" ? <InterviewsPage id={route.id} /> : <Page schema={current} id={route.id} ready={schemas.length > 0} />}
     </AppShell>
   );
 }

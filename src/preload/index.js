@@ -10,6 +10,9 @@ contextBridge.exposeInMainWorld('urchin', {
   // The databank's id only: main asks the server for the prompt, never the renderer
   createSession: (sdp, databankId) => ipcRenderer.invoke('session:create', sdp, databankId),
   logSdp: (pair) => ipcRenderer.invoke('debug:logSdp', pair),
+  // The transcript, one finished turn at a time, and the end of the interview
+  saveTurn: (turn) => ipcRenderer.invoke('interview:turn', turn),
+  endInterview: () => ipcRenderer.invoke('interview:end'),
 
   // Databank UI. Calls go through main, which checks the role before forwarding
   databank: {

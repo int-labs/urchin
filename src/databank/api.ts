@@ -128,3 +128,54 @@ export interface PromptPreview {
   problems: string[];
 }
 export const promptPreview = (id: string) => call<PromptPreview>("GET", `/databank-versions/${id}/prompt`);
+
+// --- Interviews: transcripts and the observer's scores ---
+
+export interface Turn {
+  _id: string;
+  item_id: string;
+  speaker: "ai" | "subject";
+  text: string;
+  seq: number;
+  at: string;
+}
+
+export interface CriterionScore {
+  criterion: string;
+  weight: number;
+  score: number;
+  enough_evidence: boolean;
+  reasoning: string;
+  evidence: { quote: string; found: boolean }[];
+}
+
+export interface Evaluation {
+  status: "pending" | "done" | "failed";
+  model: string;
+  scores?: CriterionScore[];
+  total?: number | null;
+  stage_reached?: string | null;
+  summary?: string | null;
+  error?: string | null;
+  created_at: string;
+  finished_at?: string | null;
+}
+
+export interface InterviewRow {
+  _id: string;
+  started_at: string;
+  ended_at?: string | null;
+  databank_name?: string;
+  turn_count: number;
+  evaluation?: Evaluation | null;
+}
+
+export interface InterviewDetail extends InterviewRow {
+  stages: string[];
+  turns: Turn[];
+  evaluation: Evaluation | null;
+}
+
+export const listInterviews = () => call<InterviewRow[]>("GET", "/interviews");
+export const getInterview = (id: string) => call<InterviewDetail>("GET", `/interviews/${id}`);
+export const evaluateAgain = (id: string) => call<{ evaluating: boolean }>("POST", `/interviews/${id}/evaluate`);

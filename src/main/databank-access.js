@@ -7,7 +7,7 @@ const SERVER = process.env.URCHIN_SERVER_URL || `http://127.0.0.1:${process.env.
 
 // admin: full CRUD. member: create and read only, and create only where listed.
 // Update and delete (publish, archive and reorder are updates) are admin only.
-const MEMBER_CREATE = new Set(['persona', 'persona_version', 'scenario', 'interview_snapshot']);
+const MEMBER_CREATE = new Set(['persona', 'persona_version', 'scenario', 'interview_snapshot', 'interview_turn', 'evaluation']);
 const ROLES = ['admin', 'member'];
 
 function currentRole () {
@@ -46,6 +46,8 @@ function classify (method, path) {
 
   if (method === 'GET') {
     if (['schema', 'audit-log', 'interview-snapshots'].includes(a) && p.length === 1) return { action: 'read', collection: a };
+    // Interviews with their transcripts and scores, for whoever runs them
+    if (a === 'interviews' && (p.length === 1 || (p.length === 2 && id(b)))) return { action: 'read', collection: 'interview' };
     if (a === 'library' && LIBRARY.includes(b) && (p.length === 2 || (p.length === 3 && id(c)))) return { action: 'read', collection: b };
     if (PARENTS[a] && (p.length === 1 || (p.length === 2 && id(b)) || (p.length === 3 && id(b) && c === 'versions'))) {
       return { action: 'read', collection: p.length === 3 ? `${PARENTS[a]}_version` : PARENTS[a] };
@@ -58,6 +60,13 @@ function classify (method, path) {
 
   // Starting an interview writes its snapshot
   if (method === 'POST' && a === 'interviews' && p.length === 1) return { action: 'create', collection: 'interview_snapshot' };
+  if (method === 'POST' && a === 'interviews' && p.length === 3 && id(b)) {
+    // Saving a turn and ending are part of running an interview; evaluating again is admin only
+    if (c === 'turns') return { action: 'create', collection: 'interview_turn' };
+    if (c === 'end') return { action: 'create', collection: 'evaluation' };
+    if (c === 'evaluate') return { action: 'update', collection: 'evaluation' };
+    return null;
+  }
 
   if (a === 'library' && LIBRARY.includes(b)) {
     if (method === 'POST' && p.length === 2) return { action: 'create', collection: b };

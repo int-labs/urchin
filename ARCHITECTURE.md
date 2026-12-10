@@ -249,8 +249,9 @@ second window from "Start interview".
 - **Roles are enforced in main, not the page.** `src/main/databank-access.js`
   maps each call to a collection and CRUD action and refuses what the role may
   not do. Admin: everything. Member: read, and create personas, persona
-  versions and scenarios; never update or delete (publish, archive and
-  reordering count as updates). The audit log and snapshots are admin only.
+  versions and scenarios, and save turns and end the interviews they run; never
+  update or delete (publish, archive and reordering count as updates). The
+  audit log and snapshots are admin only.
   The role comes from `URCHIN_ROLE` until a login exists. The server itself is
   still open to anything on the machine, so this is a UI boundary, not security.
 - **Start interview is one choice: the databank.** Its published version
@@ -269,6 +270,22 @@ second window from "Start interview".
   pins it, and versions never change. The snapshot is written before the
   OpenAI handshake, so a failed handshake leaves a snapshot with no call,
   never a call with no record.
+- **Both sides of the conversation are saved, turn by turn.** The session turns
+  on input transcription with a separate, cheaper model
+  (`URCHIN_TRANSCRIBE_MODEL`, default `gpt-4o-mini-transcribe`); the realtime
+  model still only hears audio. The renderer numbers each message as OpenAI adds
+  it to the conversation (`conversation.item.added`), because a subject's
+  transcript can arrive after the AI has begun replying. It saves the subject's
+  turn on `input_audio_transcription.completed` and the AI's on
+  `conversation.item.done`. Main holds the running interview's id and relays
+  each turn through the role gate to `interview_turn`, one document per turn,
+  so a crash keeps everything said so far.
+- **Ending an interview starts the observer.** Leave, or closing the interview
+  window, calls `/interviews/:id/end` once the last saves have landed. The
+  server scores the subject with a text model in the background and stores an
+  `evaluation`. Interviews, in the databank window's sidebar, lists every
+  interview with its transcript and scores; both roles can read it, and only
+  an admin can score again.
 - **Two copies of React exist on disk** (the design system keeps its own for
   Storybook). Vite's `dedupe` and the `paths` in `tsconfig.json` make the app
   use one.

@@ -415,11 +415,59 @@ function writeTurn (id, who, text, append) {
   el.transcript.scrollTop = el.transcript.scrollHeight;
 }
 
+// --- Saving the transcript ---
+
+// Each message's place in the conversation, numbered as OpenAI adds it. A subject's
+// transcript can arrive after the AI has started replying, so arrival order isn't enough
+const order = new Map();
+let nextSeq = 0;
+const pendingSaves = new Set();
+
+function seqOf (itemId) {
+  if (!order.has(itemId)) order.set(itemId, nextSeq++);
+  return order.get(itemId);
+}
+
+// Saves are tracked so ending the interview can wait for the last ones
+function saveTurn (itemId, speaker, text) {
+  if (!itemId || !text.trim()) return;
+  const saving = window.urchin.saveTurn({ item_id: itemId, speaker, text, seq: seqOf(itemId) })
+    .catch((err) => console.error('[transcript] save failed:', err))
+    .finally(() => pendingSaves.delete(saving));
+  pendingSaves.add(saving);
+}
+
+function resetTranscriptOrder () {
+  order.clear();
+  nextSeq = 0;
+}
+
+// The AI's own words, from a finished message item
+const transcriptOf = (item) =>
+  (item.content ?? []).map((part) => part.transcript ?? part.text ?? '').join(' ').trim();
+
 function handleEvent (event) {
   const t = event.type || '';
 
+  // A message joined the conversation: this fixes its place
+  if (t === 'conversation.item.added' || t === 'conversation.item.created') {
+    if (event.item?.type === 'message') seqOf(event.item.id);
+    return;
+  }
+
   if (t.endsWith('output_audio_transcript.delta')) {
     writeTurn(event.item_id || event.response_id, 'assistant', event.delta || '', true);
+    return;
+  }
+
+  // The AI's message is complete, including when the subject cut it short
+  if (t === 'conversation.item.done') {
+    if (event.item?.role === 'assistant') saveTurn(event.item.id, 'ai', transcriptOf(event.item));
+    return;
+  }
+
+  if (t === 'conversation.item.input_audio_transcription.failed') {
+    console.warn('[transcript] could not transcribe a turn:', event.error);
     return;
   }
 
@@ -428,6 +476,7 @@ function handleEvent (event) {
     if (text) {
       writeTurn(event.item_id || 'user-' + Date.now(), 'user', text, t.endsWith('delta'));
     }
+    if (t.endsWith('.completed')) saveTurn(event.item_id, 'subject', event.transcript ?? '');
     return;
   }
 
@@ -521,6 +570,7 @@ function setStartEnabled (enabled) {
 // withCamera: false skips the camera request entirely.
 async function startSession ({ withCamera }) {
   setStartEnabled(false);
+  resetTranscriptOrder();
   setStatus('Requesting microphone…');
 
   // The mic is the one device the interview cannot run without.
@@ -632,12 +682,24 @@ function teardownPeer () {
   if (audioEl) { audioEl.srcObject = null; audioEl = null; }
 }
 
-function endInterview () {
+async function endInterview () {
   teardownPeer();
   stopCamera();
   leaveRoom();
+  setStatus('Saving the transcript…');
+  // The last turns may still be on their way to the server
+  await Promise.allSettled([...pendingSaves]);
+  let result = null;
+  try {
+    result = await window.urchin.endInterview();
+  } catch (err) {
+    console.error('[interview] end failed:', err);
+  }
+  resetTranscriptOrder();
   setStartEnabled(true);
-  setStatus('Interview ended.');
+  setStatus(result?.evaluating
+    ? 'Interview ended. The transcript is saved and being scored; see Interviews in the databank window.'
+    : 'Interview ended.');
 }
 
 // Wrapped so the click event is never passed in as the options object.

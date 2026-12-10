@@ -15,6 +15,12 @@ const DEV_UI_URL = process.argv.includes('--dev') ? 'http://localhost:5173' : nu
 
 const MODEL = process.env.URCHIN_MODEL || 'gpt-realtime-2.1';
 const VOICE = process.env.URCHIN_VOICE || 'marin';
+// A separate, cheaper model writes down what the subject says; the realtime model only hears audio
+const TRANSCRIBE_MODEL = process.env.URCHIN_TRANSCRIBE_MODEL || 'gpt-4o-mini-transcribe';
+
+// The interview running in the room, so its turns and its end reach the right snapshot.
+// Main keeps it; the renderer never sees the id
+let currentInterview = null;
 
 // Asks the databank server to start the interview. It writes the snapshot and returns
 // the published prompt, so the instructions never pass through the renderer.
@@ -44,7 +50,12 @@ async function createSession (sdp, databankId) {
 
   // The snapshot is written before OpenAI is called: a failed handshake leaves
   // a snapshot with no call, never a call with no record of what it was told
+  await endInterview();
   const interview = await startInterview(databankId);
+  currentInterview = interview.snapshot_id;
+
+  // Two-letter codes only: the transcription model's language hint is ISO-639-1
+  const language = /^[a-z]{2}$/.test(interview.language ?? '') ? interview.language : undefined;
 
   const form = new FormData();
   form.set('sdp', sdp);
@@ -52,7 +63,10 @@ async function createSession (sdp, databankId) {
     type: 'realtime',
     model: MODEL,
     instructions: interview.instructions,
-    audio: { output: { voice: interview.voice || VOICE } }
+    audio: {
+      input: { transcription: { model: TRANSCRIBE_MODEL, ...(language && { language }) } },
+      output: { voice: interview.voice || VOICE }
+    }
   }));
 
   const response = await fetch('https://api.openai.com/v1/realtime/calls', {
@@ -70,6 +84,26 @@ async function createSession (sdp, databankId) {
     throw new Error(`OpenAI returned ${response.status}: ${body.slice(0, 400)}`);
   }
   return body; // raw SDP answer
+}
+
+// Saves one finished turn of the running interview. Goes through the role gate like any databank call
+async function saveTurn (turn) {
+  if (!currentInterview) return { saved: false };
+  const { status, body } = await databank.request({
+    method: 'POST', path: `/interviews/${currentInterview}/turns`, body: turn
+  });
+  if (status >= 400) throw new Error(body?.error ?? `Saving the turn failed (${status})`);
+  return { saved: true };
+}
+
+// Ends the running interview, which starts the observer. Safe to call when none is running
+async function endInterview () {
+  const id = currentInterview;
+  if (!id) return { ended: false };
+  currentInterview = null;
+  const { status, body } = await databank.request({ method: 'POST', path: `/interviews/${id}/end` });
+  if (status >= 400) console.error(`[interview] ending ${id} failed: ${body?.error ?? status}`);
+  return { ended: status < 400, evaluating: Boolean(body?.evaluating) };
 }
 
 // macOS and Windows both report status. Linux does not implement it.
@@ -154,7 +188,11 @@ function openInterviewWindow () {
     }
   });
   interviewWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
-  interviewWindow.on('closed', () => { interviewWindow = null; });
+  // Closing the window mid-call still ends the interview, so it gets evaluated
+  interviewWindow.on('closed', () => {
+    interviewWindow = null;
+    void endInterview();
+  });
 }
 
 app.whenReady().then(() => {
@@ -230,6 +268,8 @@ app.whenReady().then(() => {
   ipcMain.handle('databank:request', (_event, call) => databank.request(call ?? {}));
   ipcMain.handle('databank:access', () => databank.describeAccess());
   ipcMain.handle('interview:open', () => openInterviewWindow());
+  ipcMain.handle('interview:turn', (_event, turn) => saveTurn(turn ?? {}));
+  ipcMain.handle('interview:end', () => endInterview());
 
   createDatabankWindow();
 
