@@ -33,7 +33,7 @@ function describeAccess () {
   return { role, memberCreate: [...MEMBER_CREATE] };
 }
 
-const LIBRARY = ['rules', 'topics', 'context_entry', 'scenario', 'scoring_framework'];
+const LIBRARY = ['rules', 'role_objectives', 'context_entry', 'scenario', 'scoring_framework'];
 const PARENTS = { personas: 'persona', databanks: 'databank' };
 const VERSIONS = { 'persona-versions': 'persona_version', 'databank-versions': 'databank_version' };
 const HEX = /^[0-9a-f]{24}$/i;

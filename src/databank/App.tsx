@@ -10,7 +10,7 @@ import {
   ListChecks,
   MessageSquareText,
   Scale,
-  Tags,
+  Target,
   UserRound,
   UsersRound,
   type LucideIcon,
@@ -23,7 +23,7 @@ import { useStore } from "./store";
 
 const ICONS: Record<string, LucideIcon> = {
   rules: ListChecks,
-  topics: Tags,
+  role_objectives: Target,
   context_entry: MessageSquareText,
   scenario: BookOpen,
   scoring_framework: Scale,

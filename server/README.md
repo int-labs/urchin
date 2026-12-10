@@ -25,11 +25,14 @@ It reads the repo-root `.env`:
 
 ## The model
 
-- **Library** (`rules`, `topics`, `context_entry`, `scenario`, `scoring_framework`):
+- **Library** (`rules`, `role_objectives`, `context_entry`, `scenario`, `scoring_framework`):
   shared, edited in place, no drafts. `position` is the library's display order.
 - **Persona** and **databank**: each owns versions. Only drafts can be edited;
   one version at a time is `published`, enforced by a partial unique index.
-- A **databank version** picks a persona version and selects library items by id.
+- A **databank version** picks a persona version, selects library items by id,
+  and holds its own `flow`: steps of `{ name, goal, exit_when }` in conversation order.
+- `scripts/migrate-role-objectives.js` renamed `topics` to `role_objectives` and
+  added `flow` and rules' `reason`. It is safe to run again; `URCHIN_DB` picks the database.
 - Every change to a persona, databank or their versions goes to `audit_log`.
   Library edits are not logged; each interview's snapshot records its exact prompt.
 
@@ -110,5 +113,6 @@ On success it stores `content_hash`, the SHA-256 of the prompt at that moment.
 - **The interviewer never sees the weights.** `prompt.js` reads the scoring framework
   with a projection of `category` and `allowed_rules` only. Keep it that way.
 - **The "say you don't know" rule lives in code** (`GAP_RULE` in `prompt.js`), so it
-  can't be deleted from the UI.
+  can't be deleted from the UI. Its wording is neutral; anything specific, such as
+  "the hiring team will follow up", belongs in the databank as a rule or scenario.
 - **Status changes only through `/publish` and `/archive`**, never through PATCH.

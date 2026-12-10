@@ -9,7 +9,7 @@ const { VOICES, WRITABLE } = require('./resources');
 // The sidebar's groups, in order. Each entry is one collection.
 const COLLECTIONS = [
   { name: 'rules', label: 'Rules', group: 'Library', titleField: 'rule' },
-  { name: 'topics', label: 'Topics', group: 'Library', titleField: 'topic_name' },
+  { name: 'role_objectives', label: 'Role and objectives', group: 'Library', titleField: 'role_objective' },
   { name: 'context_entry', label: 'Context entries', group: 'Library', titleField: 'question' },
   { name: 'scenario', label: 'Scenarios', group: 'Library', titleField: 'title' },
   { name: 'scoring_framework', label: 'Scoring frameworks', group: 'Library', titleField: 'category' },
@@ -23,7 +23,7 @@ const COLLECTIONS = [
 
 // Which collection an id field points at. Validators only say "objectId".
 const REFS = {
-  topic_id: 'topics',
+  role_objective_id: 'role_objectives',
   allowed_rules: 'rules',
   persona_id: 'persona',
   persona_version_id: 'persona_version',
@@ -31,12 +31,12 @@ const REFS = {
   scoring_framework_id: 'scoring_framework',
   context_entry_ids: 'context_entry',
   scenario_ids: 'scenario',
-  topic_ids: 'topics',
+  role_objective_ids: 'role_objectives',
   databank_version_id: 'databank_version'
 };
 
 // Prose fields get a growing text area instead of a one-line input
-const MULTILINE = new Set(['rule', 'content', 'situation', 'handling', 'opening', 'closing', 'speaking_style']);
+const MULTILINE = new Set(['rule', 'reason', 'role_objective', 'goal', 'exit_when', 'content', 'situation', 'handling', 'opening', 'closing', 'speaking_style']);
 
 // Enums that live in code rather than in a validator
 const CODE_ENUMS = { voice: VOICES };

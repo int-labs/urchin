@@ -206,8 +206,20 @@ databanks and the shared library, in `urchin_databank`. Endpoints are listed in
 [`server/README.md`](server/README.md). Until auth exists it binds to
 `127.0.0.1` only. The decisions it encodes:
 
-- **Library items are shared and edited in place.** Rules, topics, context
-  entries, scenarios and scoring frameworks have no drafts and no history.
+- **Library items are shared and edited in place.** Rules, role and
+  objectives, context entries, scenarios and scoring frameworks have no drafts
+  and no history.
+- **The prompt follows OpenAI's realtime prompting guide.** `prompt.js` builds
+  it in one order: role and objective, who you are, language, what you know,
+  conversation flow, rules (each with its optional reason), situations,
+  unclear audio, and the fixed gap rule last. There are no modes: the wording
+  is neutral, so the databank's content decides whether it reads as an
+  interview or a role-play.
+- **The conversation flow belongs to the databank version.** Its steps are
+  stored in order inside the version, so publishing freezes them with it.
+  Publishing needs at least one role and objective and one step, and every
+  step but the last needs a "move on when". Starting an interview skips those
+  checks, so versions published before they existed still run.
 - **Personas and databanks are versioned.** Only drafts change; publishing
   archives the live version in the same transaction, and a partial unique index
   guarantees one published version each.
@@ -242,7 +254,7 @@ second window from "Start interview".
   The role comes from `URCHIN_ROLE` until a login exists. The server itself is
   still open to anything on the machine, so this is a UI boundary, not security.
 - **Start interview is one choice: the databank.** Its published version
-  already fixes the persona, rules, topics and scenarios, so an interview only
+  already fixes the persona, rules, role and objectives and scenarios, so an interview only
   runs on something that passed the publish check. The choice lives in the
   interview window's lobby, just above the Start buttons, so the window is not
   bound to a databank and the last check happens right before the call. The

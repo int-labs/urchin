@@ -85,7 +85,7 @@ export function can(access: Access | null, action: Action, collection: string): 
 
 // --- Where each collection lives on the server ---
 
-const LIBRARY = ["rules", "topics", "context_entry", "scenario", "scoring_framework"];
+const LIBRARY = ["rules", "role_objectives", "context_entry", "scenario", "scoring_framework"];
 const PATHS: Record<string, string> = {
   persona: "/personas",
   persona_version: "/persona-versions",

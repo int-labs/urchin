@@ -13,7 +13,7 @@ const router = versionedRouter({
   version: { collection: 'databank_version', path: 'databank-versions', parentField: 'databank_id' },
   copyFields: [
     'persona_version_id', 'scoring_framework_id',
-    'context_entry_ids', 'scenario_ids', 'topic_ids'
+    'context_entry_ids', 'scenario_ids', 'role_objective_ids', 'flow'
   ],
   onParentCreate: () => ({ created_at: new Date() }),
 
@@ -40,7 +40,7 @@ router.get('/databank-versions/:id/prompt', async (req, res) => {
     status: version.status,
     text,
     hash: hashPrompt(text),
-    problems: await findPublishProblems(version, parts, { requirePublishedPersona: !forInterview })
+    problems: await findPublishProblems(version, parts, { starting: forInterview })
   });
 });
 

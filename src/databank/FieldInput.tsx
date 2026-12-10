@@ -1,13 +1,25 @@
 import { Button, Checkbox, Combobox, IconButton, Select, Switch, Text, TextArea, TextField } from "@stratagem/design-system";
 import { Plus, Trash2 } from "@stratagem/design-system/icons";
 import type { Doc, Field } from "./api";
+import { FlowInput, FlowRead } from "./FlowInput";
 import { useLabeler, useStore } from "./store";
 
 // One control per field type, chosen from the schema the server describes:
 // enum → Select, string → TextField, prose → TextArea, id → Combobox, ids → checkboxes.
 
+// Names the rule below would get wrong: "role_objective_ids" would read "Role objectives"
+const LABELS: Record<string, string> = {
+  role_objectives: "Role and objectives",
+  role_objective_ids: "Role and objectives",
+  role_objective_id: "Role and objective",
+  role_objective: "Role and objective",
+  exit_when: "Move on when",
+  flow: "Conversation flow",
+};
+
 // "context_entry_ids" → "Context entries", "persona_id" → "Persona"
 export const labelOf = (name: string) => {
+  if (LABELS[name]) return LABELS[name];
   const plural = name.endsWith("_ids");
   let words = name.replace(/_ids?$/, "").replace(/_/g, " ");
   if (plural) words = words.endsWith("y") ? `${words.slice(0, -1)}ies` : `${words}s`;
@@ -79,6 +91,8 @@ export function FieldInput({ field, value, onChange, error, readOnly }: Props) {
     case "refs":
       return <RefsInput field={field} label={label} value={value} onChange={onChange} error={error} />;
     case "list":
+      // The flow's order carries meaning, so it gets its own editor
+      if (field.name === "flow") return <FlowInput label={label} value={value} onChange={onChange} error={error} />;
       return <ListInput field={field} label={label} value={value} onChange={onChange} error={error} />;
     default:
       return <ReadValue field={field} value={value} />;
@@ -209,6 +223,7 @@ export function DisplayValue({ field, value }: { field: Field; value: unknown })
     return <>{value.length ? value.map((id) => labeler(field.ref ?? "", find(id))).join(", ") : "None"}</>;
   }
   if (field.type === "date" && typeof value === "string") return <>{new Date(value).toLocaleString()}</>;
+  if (field.type === "list" && field.name === "flow") return <FlowRead value={value} />;
   if (field.type === "list" && Array.isArray(value)) {
     return <>{value.map((item: Record<string, unknown>) => Object.values(item).join(": ")).join(", ")}</>;
   }

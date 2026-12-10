@@ -11,7 +11,7 @@ const router = express.Router();
 // Used to refuse deleting an item that a framework or databank still uses.
 const REFERENCED_BY = {
   rules: [['scoring_framework', 'allowed_rules']],
-  topics: [['context_entry', 'topic_id'], ['databank_version', 'topic_ids']],
+  role_objectives: [['context_entry', 'role_objective_id'], ['databank_version', 'role_objective_ids']],
   context_entry: [['databank_version', 'context_entry_ids']],
   scenario: [['databank_version', 'scenario_ids']],
   scoring_framework: [['databank_version', 'scoring_framework_id']]

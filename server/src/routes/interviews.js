@@ -19,7 +19,7 @@ router.post('/interviews', async (req, res) => {
 
   // The library may have changed since publishing: an entry emptied, a scenario deleted
   const parts = await loadParts(version);
-  const problems = await findPublishProblems(version, parts, { requirePublishedPersona: false });
+  const problems = await findPublishProblems(version, parts, { starting: true });
   if (problems.length) throw new HttpError(422, 'This databank can no longer start an interview', problems);
 
   const text = buildPrompt(parts);

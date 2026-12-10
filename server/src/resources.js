@@ -11,15 +11,15 @@ const VOICES = [
 ];
 
 // The shared library: edited in place, no drafts, no versions.
-const LIBRARY = ['rules', 'topics', 'context_entry', 'scenario', 'scoring_framework'];
+const LIBRARY = ['rules', 'role_objectives', 'context_entry', 'scenario', 'scoring_framework'];
 
 // What a client may write, per collection. 'id' and 'ids' become ObjectIds;
 // 'value' passes through for the collection's own validator to check.
 const WRITABLE = {
-  rules: { rule: 'value', position: 'value' },
-  topics: { topic_name: 'value', position: 'value' },
+  rules: { rule: 'value', reason: 'value', position: 'value' },
+  role_objectives: { role_objective: 'value', position: 'value' },
   context_entry: {
-    topic_id: 'id', question: 'value', content: 'value', position: 'value'
+    role_objective_id: 'id', question: 'value', content: 'value', position: 'value'
   },
   scenario: {
     title: 'value', situation: 'value', handling: 'value', position: 'value'
@@ -45,7 +45,9 @@ const WRITABLE = {
     scoring_framework_id: 'id',
     context_entry_ids: 'ids',
     scenario_ids: 'ids',
-    topic_ids: 'ids',
+    role_objective_ids: 'ids',
+    // The conversation flow: [{ name, goal, exit_when }], checked by the validator
+    flow: 'value',
     position: 'value'
   }
 };

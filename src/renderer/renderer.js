@@ -680,12 +680,12 @@ const catalog = {};
 
 async function loadDatabanks () {
   try {
-    const [databanks, versions, personaVersions, personas, frameworks, topics, scenarios] = await Promise.all([
+    const [databanks, versions, personaVersions, personas, frameworks, objectives, scenarios] = await Promise.all([
       databankGet('/databanks'), databankGet('/databank-versions'), databankGet('/persona-versions'),
       databankGet('/personas'), databankGet('/library/scoring_framework'),
-      databankGet('/library/topics'), databankGet('/library/scenario')
+      databankGet('/library/role_objectives'), databankGet('/library/scenario')
     ]);
-    Object.assign(catalog, { versions, personaVersions, personas, frameworks, topics, scenarios });
+    Object.assign(catalog, { versions, personaVersions, personas, frameworks, objectives, scenarios });
 
     // Only databanks with a live version can start an interview
     const live = databanks.filter((d) => versions.some((v) => v.databank_id === d._id && v.status === 'published'));
@@ -740,7 +740,7 @@ el.databank.addEventListener('change', async () => {
     ['Interviewer', [persona?.display_name, pv?.title].filter(Boolean).join(', ')],
     ['Voice', pv?.voice],
     ['Language', pv?.language],
-    ['Topics', names(catalog.topics, version.topic_ids, 'topic_name')],
+    ['Role and objectives', names(catalog.objectives, version.role_objective_ids, 'role_objective')],
     ['Context entries', String(version.context_entry_ids?.length ?? 0)],
     ['Scenarios', names(catalog.scenarios, version.scenario_ids, 'title')],
     ['Scoring', framework?.category]

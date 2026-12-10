@@ -3,11 +3,18 @@
 const { createHash } = require('node:crypto');
 const { getDb } = require('./db');
 
-// Always appended and never stored, so the UI can't delete it.
-// This is the "only answer from the databank" guarantee.
+// Always appended and never stored, so the UI can't delete it: the "only answer
+// from the databank" guarantee. Neutral, so it suits an interviewer or a role-play
 const GAP_RULE =
-  'If the answer is not in the material above, say you do not know and that ' +
-  'the hiring team will follow up. Never guess.';
+  'If something is not covered by the material above, do not invent facts. ' +
+  'Say you do not know, in the way the person described here would.';
+
+// Fixed for every databank, following OpenAI's realtime prompting guide
+const UNCLEAR_AUDIO = [
+  '- Only respond to speech you heard clearly.',
+  '- If it was unclear, unintelligible or covered by noise, ask briefly for it to be repeated.',
+  '- Do not ask for a repeat the same way twice in a row.'
+];
 
 const byIds = (name, ids = []) =>
   getDb().collection(name)
@@ -37,56 +44,77 @@ async function loadParts (version) {
 
   const rules = await byIds('rules', framework?.allowed_rules);
   const entries = await byIds('context_entry', version.context_entry_ids);
-  const topics = await byIds('topics', entries.map((e) => e.topic_id));
+  // Headings for the entries, which may include objectives the version didn't select
+  const entryObjectives = await byIds('role_objectives', entries.map((e) => e.role_objective_id));
   const scenarios = await byIds('scenario', version.scenario_ids);
-  const selectedTopics = await byIds('topics', version.topic_ids);
+  const objectives = await byIds('role_objectives', version.role_objective_ids);
 
-  return { persona, personaVersion, framework, rules, entries, topics, scenarios, selectedTopics };
+  return { persona, personaVersion, framework, rules, entries, entryObjectives, scenarios, objectives, flow: version.flow ?? [] };
+}
+
+// "Reason" is optional; a rule without one prints as it always did
+const ruleLine = (r) => (r.reason ? `- ${r.rule} Reason: ${r.reason}` : `- ${r.rule}`);
+
+// Numbered states: the model finishes one step before the next
+function flowLines (flow) {
+  const lines = ["Go through these steps in order. Don't move on until the current step's condition is met."];
+  flow.forEach((step, i) => {
+    lines.push(`${i + 1}. ${step.name}`, `   Goal: ${step.goal}`);
+    if (step.exit_when) lines.push(`   Move on when: ${step.exit_when}`);
+  });
+  return lines;
 }
 
 // Turns the loaded parts into the instructions text sent to OpenAI.
-// Order matters: ground rules first, the fixed gap rule last.
-function buildPrompt ({ persona, personaVersion: pv, rules, entries, topics, scenarios }) {
+// Sections follow OpenAI's realtime prompting guide; the fixed gap rule comes last.
+function buildPrompt ({ persona, personaVersion: pv, rules = [], entries = [], entryObjectives = [], scenarios = [], objectives = [], flow = [] }) {
   const lines = [];
+  const section = (title, body) => {
+    if (lines.length) lines.push('');
+    lines.push(`# ${title}`, ...body);
+  };
 
-  lines.push('# Ground rules');
-  for (const r of rules) lines.push(`- ${r.rule}`);
+  // First, so everything after it is read in the light of what the conversation is for
+  if (objectives.length) section('Role and objective', objectives.map((o) => `- ${o.role_objective}`));
 
   if (persona && pv) {
-    lines.push('', '# Who you are');
-    lines.push(`Your name is ${persona.display_name}, ${pv.title}.`);
-    lines.push(`Tone: ${pv.tone}`);
-    lines.push(`Speaking style: ${pv.speaking_style}`);
-    lines.push(`How to open: ${pv.opening}`);
-    lines.push(`How to close: ${pv.closing}`);
-    if (pv.language) lines.push(`Conduct the interview in this language: ${pv.language}.`);
+    section('Who you are', [
+      `Your name is ${persona.display_name}, ${pv.title}.`,
+      `Tone: ${pv.tone}`,
+      `Speaking style: ${pv.speaking_style}`,
+      `How to open: ${pv.opening}`,
+      `How to close: ${pv.closing}`
+    ]);
+    if (pv.language) section('Language', [`Speak only in this language: ${pv.language}.`]);
   }
 
-  // Facts grouped under their topic, both in library order.
+  // Facts grouped under their objective, both in library order.
   // Entries still waiting for content are left out; the publish check flags them
   const ready = entries.filter((e) => typeof e.content === 'string');
   if (ready.length) {
-    lines.push('', '# What you know');
-    for (const topic of topics) {
-      const inTopic = ready.filter((e) => e.topic_id.equals(topic._id));
-      if (!inTopic.length) continue;
-      lines.push(`## ${topic.topic_name}`);
-      for (const e of inTopic) {
-        lines.push(e.question ? `- Q: ${e.question}\n  A: ${e.content}` : `- ${e.content}`);
+    const body = [];
+    for (const o of entryObjectives) {
+      const inObjective = ready.filter((e) => e.role_objective_id.equals(o._id));
+      if (!inObjective.length) continue;
+      body.push(`## ${o.role_objective}`);
+      for (const e of inObjective) {
+        body.push(e.question ? `- Q: ${e.question}\n  A: ${e.content}` : `- ${e.content}`);
       }
     }
+    section('What you know', body);
   }
+
+  if (flow.length) section('Conversation flow', flowLines(flow));
+  if (rules.length) section('Rules', rules.map(ruleLine));
 
   if (scenarios.length) {
-    lines.push('', '# Situations');
-    for (const s of scenarios) {
-      lines.push(`## ${s.title || s.situation}`);
-      lines.push(`When: ${s.situation}`);
-      lines.push(`Do: ${s.handling}`);
-    }
+    section('Situations', scenarios.flatMap((s) => [
+      `## ${s.title || s.situation}`, `When: ${s.situation}`, `Do: ${s.handling}`
+    ]));
   }
 
-  lines.push('', '# If something is not covered', GAP_RULE);
+  section('Unclear audio', UNCLEAR_AUDIO);
+  section('If something is not covered', [GAP_RULE]);
   return lines.join('\n');
 }
 
@@ -94,9 +122,11 @@ const hashPrompt = (text) => createHash('sha256').update(text).digest('hex');
 
 // What stops a version from going live. Drafts may be incomplete; a published
 // version may not, because candidates hear exactly what it contains.
-// Starting an interview passes requirePublishedPersona: false, since the pinned persona
+// Starting an interview passes starting: true, since the pinned persona
 // version's text is frozen even after a newer one archives it.
-async function findPublishProblems (version, parts, { requirePublishedPersona = true } = {}) {
+// starting: true skips what only publishing demands, so versions published before
+// role and objectives and flow existed can still run
+async function findPublishProblems (version, parts, { starting = false } = {}) {
   const problems = [];
   const missing = (label, requested = [], found = []) => {
     const gone = requested.length - found.length;
@@ -105,8 +135,21 @@ async function findPublishProblems (version, parts, { requirePublishedPersona = 
 
   if (!parts.personaVersion) {
     problems.push('The selected persona version does not exist');
-  } else if (requirePublishedPersona && parts.personaVersion.status !== 'published') {
+  } else if (!starting && parts.personaVersion.status !== 'published') {
     problems.push(`The persona version is ${parts.personaVersion.status}. Publish it first`);
+  }
+
+  if (!starting) {
+    if (!version.role_objective_ids?.length) problems.push('No role and objective selected');
+    const flow = version.flow ?? [];
+    if (!flow.length) problems.push('The conversation flow has no steps');
+    flow.forEach((step, i) => {
+      if (!step.name?.trim() || !step.goal?.trim()) problems.push(`Flow step ${i + 1} needs a name and a goal`);
+      // The last step ends the conversation, so only the ones before it need a way out
+      if (i < flow.length - 1 && !step.exit_when?.trim()) {
+        problems.push(`Flow step ${i + 1} ("${step.name}") has no "move on when"`);
+      }
+    });
   }
 
   if (!version.scoring_framework_id) {
@@ -128,14 +171,14 @@ async function findPublishProblems (version, parts, { requirePublishedPersona = 
 
   missing('context entr(y/ies)', version.context_entry_ids, parts.entries);
   missing('scenario(s)', version.scenario_ids, parts.scenarios);
-  missing('topic(s)', version.topic_ids, parts.selectedTopics);
+  missing('role and objective(s)', version.role_objective_ids, parts.objectives);
 
   for (const e of parts.entries) {
     if (typeof e.content !== 'string') {
       problems.push(`Context entry "${e.question ?? e._id}" has no content yet`);
     }
-    if (!parts.topics.some((t) => t._id.equals(e.topic_id))) {
-      problems.push(`Context entry "${e.question ?? e._id}" points at a topic that no longer exists`);
+    if (!parts.entryObjectives.some((o) => o._id.equals(e.role_objective_id))) {
+      problems.push(`Context entry "${e.question ?? e._id}" points at a role and objective that no longer exists`);
     }
   }
 
