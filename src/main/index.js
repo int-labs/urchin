@@ -38,11 +38,14 @@ async function startInterview (databankId) {
   return body;
 }
 
+// dotenv reads .env from the folder the app was started in, so name it in errors
+const ENV_FILE = path.resolve('.env');
+
 function requireApiKey () {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     throw new Error(
-      'OPENAI_API_KEY is not set. Copy .env.example to .env and add your key.'
+      `OPENAI_API_KEY is not set. No key was found in ${ENV_FILE}. Start the app from the folder that holds your .env.`
     );
   }
   return apiKey;
@@ -292,6 +295,7 @@ app.whenReady().then(() => {
     model: MODEL,
     voice: VOICE,
     hasKey: Boolean(process.env.OPENAI_API_KEY),
+    envFile: ENV_FILE,
     platform: process.platform
   }));
 
