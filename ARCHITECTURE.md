@@ -264,23 +264,25 @@ second window from "Start interview".
   enabling Start. Pressing Start calls
   `POST /api/interviews`, which rebuilds the prompt, refuses if the library
   has since broken it (an emptied entry, a deleted scenario), writes the
-  `interview_snapshot`, and returns the instructions and the persona's voice
-  to main, which sends them to OpenAI. The renderer never handles the prompt.
+  `interview_snapshot`, and returns the instructions along with the brief.
+  The prompt is not secret: the subject may see it. The server, not the
+  client, sends it to OpenAI when the call opens.
   An archived persona version does not block a start: the databank version
   pins it, and versions never change. The snapshot is written before the
   OpenAI handshake, so a failed handshake leaves a snapshot with no call,
   never a call with no record.
 - **Starting is two steps when there's a brief.** `interview:begin` checks the
-  mic and the key, writes the snapshot, and gives the renderer only the
-  `subject_brief` and the two timers; main keeps the instructions. The brief
-  screen counts down `reading_minutes` with the call not yet connected, so
-  reading costs nothing on OpenAI. When time is up or the subject presses Start,
-  `session:create` records `/interviews/:id/connect` and connects. Once the data
+  mic, writes the snapshot (the server refuses if it has no key), and gives
+  the renderer the `subject_brief` and the two timers. The brief screen counts
+  down `reading_minutes` with the call not yet connected, so reading costs
+  nothing on OpenAI. When time is up or the subject presses Start,
+  `session:create` sends the SDP offer to `POST /interviews/:id/call`; the
+  server opens the call with OpenAI and returns the answer. Once the data
   channel opens, `conversation_minutes` counts down; near the end (2 minutes,
   or 20% of a short call) a `system` message joins the conversation as a cue to
   close, which the AI reads with its next reply, and at zero the interview ends.
-  The timers run in the renderer for now; the web client will need the server
-  to enforce them.
+  The server keeps its own deadline and hangs up the call if the client
+  doesn't end it, so a client can't run past the limit.
 - **Both sides of the conversation are saved, turn by turn.** The session turns
   on input transcription with a separate, cheaper model
   (`URCHIN_TRANSCRIBE_MODEL`, default `gpt-4o-mini-transcribe`); the realtime
@@ -341,9 +343,9 @@ the offer. Note that the older `/v1/realtime?model=...` path with an
 `OpenAI-Beta` header is pre-GA and will not connect.
 
 **Consequence for sequencing:** a trusted server is required in the handshake
-even for a bare WebRTC spike. During development the Electron main process
-plays that role (`createSession()` in `src/main/index.js`), so no HTTP
-backend is needed yet. Swapping in the real backend is one function body.
+even for a bare WebRTC spike. The databank server plays that role
+(`openCall()` in `server/src/realtime.js`); the Electron main process only
+passes the offer and answer through.
 
 ## Failure modes to design for
 

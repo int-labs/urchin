@@ -71,12 +71,10 @@ handshake: the client posts its SDP offer, the server forwards it to OpenAI
 with the real API key, and returns the SDP answer. The browser never holds an
 OpenAI credential — not even a short-lived one.
 
-Until the real backend exists, the Electron **main process** plays that role.
-`createSession()` in [`src/main/index.js`](src/main/index.js) is the only
-place that touches the key.
-
-When the backend exists, replace the body of that one function with a call to
-it. The renderer does not change.
+The databank server plays that role. `openCall()` in
+[`server/src/realtime.js`](server/src/realtime.js) is the only place that
+starts a call with the key; the Electron main process passes the offer and
+answer through, and the renderer does not change.
 
 ## Why capture lives in the renderer
 

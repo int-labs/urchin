@@ -93,10 +93,21 @@ Both version paths also list every version of every parent, newest first:
 |---|---|---|
 | GET | `/api/interviews` | Every interview, newest first, with databank name, turn count and score |
 | GET | `/api/interviews/:id` | One interview: snapshot, flow step names, transcript in order, evaluation |
-| POST | `/api/interviews/:id/connect` | The call is starting, after any reading time. Sets `conversation_started_at` once; `409` after the end |
+| POST | `/api/interviews/:id/call` | `{ sdp }`: opens the voice call with OpenAI, after any reading time, and returns `{ sdp }`, OpenAI's answer. Sets `conversation_started_at` once and stores `call_id`; a second call hangs up the first. `409` after the end or the time limit, `502` if OpenAI refuses |
 | POST | `/api/interviews/:id/turns` | `{ item_id, speaker: "ai" \| "subject", text, seq }`: one finished turn. Sending the same `item_id` again replaces it |
-| POST | `/api/interviews/:id/end` | Sets `ended_at` and starts the observer, unless the subject said nothing or it was already scored |
+| POST | `/api/interviews/:id/end` | Sets `ended_at`, hangs up the call and starts the observer, unless the subject said nothing or it was already scored |
 | POST | `/api/interviews/:id/evaluate` | Scores again, replacing the earlier result |
+
+The **server holds the OpenAI key** and opens every call itself (`src/realtime.js`), using
+`URCHIN_MODEL`, `URCHIN_VOICE` and `URCHIN_TRANSCRIBE_MODEL`. Starting refuses with `503`
+when the key is missing, so nobody reads a brief for a call that can't start.
+
+The **server enforces the conversation time** (`src/lifecycle.js`). Every 5 seconds it ends
+any running interview more than 10 seconds past `conversation_started_at` plus
+`conversation_minutes`, and hangs up its call with OpenAI's `/hangup` endpoint. The client's
+own clock ends the call first, so this only matters when the client doesn't. Turns are
+accepted until a minute past the deadline, for transcripts that arrive late. The sweep
+reads the database, so it also ends interviews left running across a server restart.
 
 The **observer** (`src/observer.js`) scores the subject after the call with a text model,
 `URCHIN_EVAL_MODEL` (default `gpt-5.4-mini`). It reads the snapshot's prompt and brief, the flow's

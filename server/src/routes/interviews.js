@@ -6,6 +6,8 @@ const { HttpError } = require('../errors');
 const { toId } = require('../resources');
 const { loadParts, buildPrompt, hashPrompt, findPublishProblems } = require('../prompt');
 const { evaluate } = require('../observer');
+const { openCall, hangUp } = require('../realtime');
+const { pastDeadline, finishInterview, TURNS_UNTIL_MS } = require('../lifecycle');
 
 const router = express.Router();
 
@@ -13,6 +15,8 @@ const router = express.Router();
 // recorded in interview_snapshot, so a client can never send instructions of its own.
 router.post('/interviews', async (req, res) => {
   const databankId = toId(req.body?.databank_id, 'databank_id');
+  // Checked now, so nobody reads a brief for a call that can't start
+  if (!process.env.OPENAI_API_KEY) throw new HttpError(503, 'OPENAI_API_KEY is not set for the server');
   const db = getDb();
 
   const version = await db.collection('databank_version').findOne({ databank_id: databankId, status: 'published' });
@@ -70,6 +74,7 @@ async function findSnapshot (id) {
 // One finished turn. Saving the same item again replaces its text, so a retry is harmless
 router.post('/interviews/:id/turns', async (req, res) => {
   const snapshot = await findSnapshot(req.params.id);
+  if (pastDeadline(snapshot, TURNS_UNTIL_MS)) throw new HttpError(409, 'This interview\'s time is up');
   const { item_id: itemId, speaker, text, seq } = req.body ?? {};
   if (typeof itemId !== 'string' || !itemId) throw new HttpError(400, 'item_id is required');
   if (!['ai', 'subject'].includes(speaker)) throw new HttpError(400, 'speaker must be "ai" or "subject"');
@@ -84,32 +89,55 @@ router.post('/interviews/:id/turns', async (req, res) => {
   res.status(204).end();
 });
 
-// The call itself is starting, after any reading time. Only the first call counts
-router.post('/interviews/:id/connect', async (req, res) => {
+// Opens the voice call with OpenAI, after any reading time. The server sends the prompt
+// it froze at start, so the client passes only its SDP offer and gets the answer back
+router.post('/interviews/:id/call', async (req, res) => {
   const snapshot = await findSnapshot(req.params.id);
+  const sdp = req.body?.sdp;
+  if (typeof sdp !== 'string' || !sdp.trim()) throw new HttpError(400, 'sdp is required');
   if (snapshot.ended_at) throw new HttpError(409, 'This interview has already ended');
+  if (pastDeadline(snapshot)) throw new HttpError(409, 'This interview\'s time is up');
+
+  const db = getDb();
+  const version = await db.collection('databank_version').findOne(
+    { _id: snapshot.databank_version_id }, { projection: { persona_version_id: 1 } }
+  );
+  const persona = version?.persona_version_id
+    ? await db.collection('persona_version').findOne({ _id: version.persona_version_id }, { projection: { voice: 1, language: 1 } })
+    : null;
+
+  // Recorded before OpenAI is called, so the interview's length starts with the call.
+  // A second call keeps the first one's start time
   if (!snapshot.conversation_started_at) {
-    await getDb().collection('interview_snapshot').updateOne(
-      { _id: snapshot._id },
+    await db.collection('interview_snapshot').updateOne(
+      { _id: snapshot._id, conversation_started_at: null },
       { $set: { conversation_started_at: new Date() } }
     );
   }
-  res.status(204).end();
+
+  let answer;
+  try {
+    answer = await openCall({
+      sdp,
+      instructions: snapshot.prompt_hash.text,
+      voice: persona?.voice ?? null,
+      // Two-letter codes only: the transcription model's language hint is ISO-639-1
+      language: /^[a-z]{2}$/.test(persona?.language ?? '') ? persona.language : undefined
+    });
+  } catch (err) {
+    throw new HttpError(502, err.message);
+  }
+
+  // One call per interview: a new call replaces the old one, which is hung up
+  await db.collection('interview_snapshot').updateOne({ _id: snapshot._id }, { $set: { call_id: answer.callId } });
+  if (snapshot.call_id && snapshot.call_id !== answer.callId) void hangUp(snapshot.call_id);
+  res.json({ sdp: answer.sdp });
 });
 
-// Marks the interview ended and starts the observer, without waiting for it.
-// An interview where nothing was said gets no evaluation
+// Ends the interview from the client: marks it ended, hangs up the call and starts the observer
 router.post('/interviews/:id/end', async (req, res) => {
   const snapshot = await findSnapshot(req.params.id);
-  const db = getDb();
-  if (!snapshot.ended_at) {
-    await db.collection('interview_snapshot').updateOne({ _id: snapshot._id }, { $set: { ended_at: new Date() } });
-  }
-  const said = await db.collection('interview_turn').countDocuments({ snapshot_id: snapshot._id, speaker: 'subject' });
-  const already = await db.collection('evaluation').countDocuments({ snapshot_id: snapshot._id });
-  const evaluating = said > 0 && already === 0;
-  if (evaluating) void evaluate(snapshot._id);
-  res.json({ evaluating });
+  res.json(await finishInterview(snapshot));
 });
 
 // Runs the observer again, replacing the earlier result

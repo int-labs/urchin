@@ -597,12 +597,10 @@ let lastOffer = null;
 // Both start buttons lock together, so one interview cannot start twice.
 // They also wait for a databank that is ready to run.
 let startAllowed = true;
-// Assumed until main reports otherwise, so Start isn't held back while it answers
-let keyLoaded = true;
 
 function setStartEnabled (enabled) {
   startAllowed = enabled;
-  const ready = enabled && keyLoaded && databankReady();
+  const ready = enabled && databankReady();
   el.start.disabled = !ready;
   el.startAudio.disabled = !ready;
   el.databank.disabled = !enabled || el.databank.options.length <= 1;
@@ -774,7 +772,7 @@ async function connectCall ({ withCamera }) {
     lastOffer = offer.sdp;
     printSdp('offer (this app)', offer.sdp);
 
-    // Handshake goes through the main process, which holds the API key.
+    // Handshake goes through the server, which holds the API key.
     const answerSdp = await window.urchin.createSession(offer.sdp);
     await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
 
@@ -882,15 +880,9 @@ el.clear.addEventListener('click', () => {
   el.transcript.innerHTML = '<em>Nothing yet.</em>';
 });
 
-// Report the environment on load. Without a key an interview can't begin, so Start stays off
+// Report the environment on load. The key is the server's, which refuses Start without one
 window.urchin.info().then((info) => {
-  el.env.textContent =
-    `${info.platform} · ${info.model} · ${info.hasKey ? 'key loaded' : 'no API key'}`;
-  keyLoaded = info.hasKey;
-  if (!info.hasKey) {
-    setStatus(`No OPENAI_API_KEY found in ${info.envFile}. Start the app from the folder that holds your .env.`, 'err');
-  }
-  setStartEnabled(startAllowed);
+  el.env.textContent = info.platform;
 });
 
 // --- Databank choice ---

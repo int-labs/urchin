@@ -4,6 +4,7 @@ const express = require('express');
 const { PORT, HOST, DB_NAME } = require('./config');
 const { connect } = require('./db');
 const { HttpError, errorHandler } = require('./errors');
+const { startDeadlineSweep } = require('./lifecycle');
 
 async function main () {
   await connect();
@@ -37,6 +38,8 @@ async function main () {
       process.exit(1);
     }
     console.log(`urchin-server listening on http://${HOST}:${PORT} (database: ${DB_NAME})`);
+    if (!process.env.OPENAI_API_KEY) console.warn('OPENAI_API_KEY is not set: interviews and scoring will fail');
+    startDeadlineSweep();
   });
 }
 

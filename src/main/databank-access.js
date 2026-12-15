@@ -62,8 +62,8 @@ function classify (method, path) {
   if (method === 'POST' && a === 'interviews' && p.length === 1) return { action: 'create', collection: 'interview_snapshot' };
   if (method === 'POST' && a === 'interviews' && p.length === 3 && id(b)) {
     // Saving a turn and ending are part of running an interview; evaluating again is admin only
-    // The call starting after the brief is part of starting the interview
-    if (c === 'connect') return { action: 'create', collection: 'interview_snapshot' };
+    // Opening the call after the brief is part of starting the interview
+    if (c === 'call') return { action: 'create', collection: 'interview_snapshot' };
     if (c === 'turns') return { action: 'create', collection: 'interview_turn' };
     if (c === 'end') return { action: 'create', collection: 'evaluation' };
     if (c === 'evaluate') return { action: 'update', collection: 'evaluation' };
