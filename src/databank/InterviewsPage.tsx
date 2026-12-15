@@ -11,7 +11,10 @@ import { useStore } from "./store";
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-function duration(start: string, end?: string | null): string {
+// From the call connecting, so reading time isn't counted. Older interviews have only started_at
+function duration(row: InterviewRow): string {
+  const start = row.conversation_started_at ?? row.started_at;
+  const end = row.ended_at;
   if (!end) return "Not ended";
   const minutes = Math.round((new Date(end).getTime() - new Date(start).getTime()) / 60000);
   return minutes < 1 ? "Under a minute" : `${minutes} min`;
@@ -40,7 +43,7 @@ function InterviewList() {
   const columns: DataTableColumn<InterviewRow>[] = [
     { id: "started", header: "Started", primary: true, cell: (r) => when(r.started_at) },
     { id: "databank", header: "Databank", className: "max-w-72 truncate", cell: (r) => r.databank_name ?? "(deleted)" },
-    { id: "length", header: "Length", width: 130, cell: (r) => duration(r.started_at, r.ended_at) },
+    { id: "length", header: "Length", width: 130, cell: (r) => duration(r) },
     { id: "turns", header: "Turns", width: 90, align: "end", cell: (r) => r.turn_count },
     { id: "stage", header: "Stage reached", className: "max-w-60 truncate", cell: (r) => r.evaluation?.stage_reached ?? "–" },
     { id: "score", header: "Score", width: 130, cell: (r) => <ScoreBadge evaluation={r.evaluation} /> },
@@ -103,7 +106,7 @@ function InterviewDetailPage({ id }: { id: string }) {
     <>
       <PageHeader
         title={interview.databank_name ?? "Interview"}
-        description={`${when(interview.started_at)} · ${duration(interview.started_at, interview.ended_at)} · ${interview.turns.length} turns`}
+        description={`${when(interview.started_at)} · ${duration(interview)} · ${interview.turns.length} turns`}
         breadcrumb={breadcrumb}
         actions={
           canRerun ? (
@@ -115,9 +118,27 @@ function InterviewDetailPage({ id }: { id: string }) {
       />
       <div className="flex flex-col gap-6">
         <EvaluationCard interview={interview} />
+        {interview.subject_brief ? <BriefCard interview={interview} /> : null}
         <TranscriptCard interview={interview} />
       </div>
     </>
+  );
+}
+
+// What the subject read before the call, as it stood when the interview began
+function BriefCard({ interview }: { interview: InterviewDetail }) {
+  const timing = [
+    interview.reading_minutes ? `${interview.reading_minutes} min to read` : "No reading limit",
+    interview.conversation_minutes ? `up to ${interview.conversation_minutes} min of conversation` : "no conversation limit"
+  ].join(" · ");
+  return (
+    <Card>
+      <CardHeader title="Brief shown to the subject" description={timing} />
+      <details>
+        <summary className="cursor-pointer text-fg-link">Show the brief</summary>
+        <Text className="mt-3 whitespace-pre-wrap">{interview.subject_brief}</Text>
+      </details>
+    </Card>
   );
 }
 

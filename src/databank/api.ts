@@ -164,6 +164,8 @@ export interface Evaluation {
 export interface InterviewRow {
   _id: string;
   started_at: string;
+  // When the call connected, after any reading time
+  conversation_started_at?: string | null;
   ended_at?: string | null;
   databank_name?: string;
   turn_count: number;
@@ -174,6 +176,9 @@ export interface InterviewDetail extends InterviewRow {
   stages: string[];
   turns: Turn[];
   evaluation: Evaluation | null;
+  subject_brief?: string | null;
+  reading_minutes?: number | null;
+  conversation_minutes?: number | null;
 }
 
 export const listInterviews = () => call<InterviewRow[]>("GET", "/interviews");

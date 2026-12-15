@@ -48,6 +48,10 @@ const WRITABLE = {
     role_objective_ids: 'ids',
     // The conversation flow: [{ name, goal, exit_when }], checked by the validator
     flow: 'value',
+    // What the subject reads before the call, and the two timers. Never sent to the AI
+    subject_brief: 'value',
+    reading_minutes: 'value',
+    conversation_minutes: 'value',
     position: 'value'
   }
 };

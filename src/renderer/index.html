@@ -66,6 +66,21 @@
       </section>
     </div>
 
+    <!-- ================= BRIEF: read before the call, which isn't connected yet ================= -->
+    <div id="brief" class="view" hidden>
+      <header>
+        <h1>Your brief</h1>
+        <span id="brief-clock" class="clock" hidden></span>
+      </header>
+      <p id="brief-lede" class="lede"></p>
+      <article id="brief-text" class="card brief-text"></article>
+      <div class="brief-bar">
+        <p id="brief-status" class="status"></p>
+        <button id="brief-leave" class="ghost">Leave</button>
+        <button id="brief-start">Start the conversation</button>
+      </div>
+    </div>
+
     <!-- ================= ROOM: the interview itself ================= -->
     <div id="room" class="view" hidden>
       <div class="gallery">
@@ -98,6 +113,8 @@
 
       <div class="room-bar">
         <span id="room-status" class="room-status">Interview running.</span>
+        <span id="room-clock" class="clock" hidden></span>
+        <button id="brief-show" class="ghost" hidden>Brief</button>
         <button id="leave" class="danger">End interview</button>
       </div>
     </div>
@@ -108,6 +125,14 @@
         <p class="overlay-msg">Network is slow, please check internet connection</p>
         <p class="overlay-sub" id="netlost-sub">Reconnecting…</p>
         <button id="netlost-end" class="ghost" hidden>End interview</button>
+      </div>
+    </div>
+
+    <!-- The brief stays readable during the call -->
+    <div id="brief-overlay" class="overlay" hidden>
+      <div class="overlay-box brief-box">
+        <div id="brief-overlay-text" class="card brief-text"></div>
+        <button id="brief-close" class="ghost">Close</button>
       </div>
     </div>
 

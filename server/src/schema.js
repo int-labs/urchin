@@ -36,7 +36,7 @@ const REFS = {
 };
 
 // Prose fields get a growing text area instead of a one-line input
-const MULTILINE = new Set(['rule', 'reason', 'role_objective', 'goal', 'exit_when', 'content', 'situation', 'handling', 'opening', 'closing', 'speaking_style']);
+const MULTILINE = new Set(['rule', 'reason', 'role_objective', 'goal', 'exit_when', 'content', 'situation', 'handling', 'opening', 'closing', 'speaking_style', 'subject_brief']);
 
 // Enums that live in code rather than in a validator
 const CODE_ENUMS = { voice: VOICES };

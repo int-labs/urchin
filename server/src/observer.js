@@ -13,10 +13,12 @@ const SCALE = [1, 2, 3, 4, 5];
 // Neutral, so it suits an interview or a role-play; the case text says which it is
 const INSTRUCTIONS = [
   'You are an observer assessing a recorded conversation between a human subject and an AI playing a character.',
-  'You assess the SUBJECT only. The AI\'s lines are context for what the subject was responding to.',
+  'You assess the SUBJECT only: the human, whose lines are marked "Subject:". The AI\'s lines are context for what the subject was responding to.',
+  'Never assess or summarise the AI\'s character. Every score, reason and the summary are about what the subject did.',
   '',
-  'You are given the case the AI was briefed with, the steps of the conversation flow, the criteria, and the transcript.',
-  'The case may contain things the subject was never told. Judge the subject on what they could reasonably know and on what they said and did.',
+  'You are given the AI\'s instructions, the subject\'s own brief if they had one, the steps of the conversation flow, the criteria, and the transcript.',
+  'Both documents say "you": in the AI\'s instructions "you" is the AI\'s character; in the subject\'s brief "you" is the subject.',
+  'The AI\'s instructions may contain things the subject was never told. Judge the subject on what they could reasonably know from their brief and the conversation, and on what they said and did.',
   '',
   'For each criterion:',
   '- Score 1 to 5. 1: clearly weak or counter-productive. 2: weak. 3: adequate. 4: strong. 5: exceptional and consistent.',
@@ -26,7 +28,7 @@ const INSTRUCTIONS = [
   '',
   'stage_reached is the furthest step of the conversation flow the AI clearly reached, using the step\'s name exactly, or null if there is no flow.',
   'Ignore the subject\'s accent, grammar and fluency; judge what they did. Transcription errors are possible: do not penalise words that look mis-heard.',
-  'summary: three to five sentences on how the subject handled the conversation overall.'
+  'summary: three to five sentences on how the subject, the human, handled the conversation overall.'
 ].join('\n');
 
 function responseSchema (criteria, stages) {
@@ -86,13 +88,16 @@ function outputText (body) {
   throw new Error('The model returned no text');
 }
 
-async function askModel ({ caseText, stages, criteria, turns }) {
+async function askModel ({ caseText, subjectBrief, stages, criteria, turns }) {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new Error('OPENAI_API_KEY is not set for the server');
 
   const input = [
-    '# Case the AI was briefed with',
+    '# The AI\'s instructions ("you" is the AI\'s character, not the subject)',
     caseText,
+    '',
+    '# The subject\'s brief, read before the conversation ("you" is the subject)',
+    subjectBrief ?? '(none)',
     '',
     '# Conversation flow steps',
     stages.length ? stages.map((s, i) => `${i + 1}. ${s}`).join('\n') : '(none)',
@@ -166,7 +171,7 @@ async function evaluate (snapshotId) {
     if (!weights.length) throw new Error('The interview\'s scoring framework has no criteria');
     const stages = (version?.flow ?? []).map((s) => s.name);
 
-    const answer = await askModel({ caseText: snapshot.prompt_hash.text, stages, criteria: weights.map((w) => w.criterion), turns });
+    const answer = await askModel({ caseText: snapshot.prompt_hash.text, subjectBrief: snapshot.subject_brief, stages, criteria: weights.map((w) => w.criterion), turns });
     const { scores, total } = toScores(answer, weights, turns);
     const stage = stages.includes(answer.stage_reached) ? answer.stage_reached : null;
 

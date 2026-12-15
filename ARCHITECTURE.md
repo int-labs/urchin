@@ -270,6 +270,17 @@ second window from "Start interview".
   pins it, and versions never change. The snapshot is written before the
   OpenAI handshake, so a failed handshake leaves a snapshot with no call,
   never a call with no record.
+- **Starting is two steps when there's a brief.** `interview:begin` checks the
+  mic and the key, writes the snapshot, and gives the renderer only the
+  `subject_brief` and the two timers; main keeps the instructions. The brief
+  screen counts down `reading_minutes` with the call not yet connected, so
+  reading costs nothing on OpenAI. When time is up or the subject presses Start,
+  `session:create` records `/interviews/:id/connect` and connects. Once the data
+  channel opens, `conversation_minutes` counts down; near the end (2 minutes,
+  or 20% of a short call) a `system` message joins the conversation as a cue to
+  close, which the AI reads with its next reply, and at zero the interview ends.
+  The timers run in the renderer for now; the web client will need the server
+  to enforce them.
 - **Both sides of the conversation are saved, turn by turn.** The session turns
   on input transcription with a separate, cheaper model
   (`URCHIN_TRANSCRIBE_MODEL`, default `gpt-4o-mini-transcribe`); the realtime

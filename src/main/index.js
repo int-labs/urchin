@@ -38,34 +38,62 @@ async function startInterview (databankId) {
   return body;
 }
 
-// Stands in for the backend. Forwards the renderer's SDP offer to OpenAI
-// using the real key, so no credential ever reaches the renderer.
-async function createSession (sdp, databankId) {
+function requireApiKey () {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     throw new Error(
       'OPENAI_API_KEY is not set. Copy .env.example to .env and add your key.'
     );
   }
+  return apiKey;
+}
 
-  // The snapshot is written before OpenAI is called: a failed handshake leaves
-  // a snapshot with no call, never a call with no record of what it was told
+// What the call will need once the subject has read the brief. Kept in main,
+// so the instructions never reach the renderer
+let pendingCall = null;
+
+// Step one: writes the snapshot and returns only what the subject may see.
+// The key is checked now, so nobody reads a brief for a call that can't start
+async function beginInterview (databankId) {
+  requireApiKey();
   await endInterview();
   const interview = await startInterview(databankId);
   currentInterview = interview.snapshot_id;
+  pendingCall = {
+    instructions: interview.instructions,
+    voice: interview.voice,
+    // Two-letter codes only: the transcription model's language hint is ISO-639-1
+    language: /^[a-z]{2}$/.test(interview.language ?? '') ? interview.language : undefined
+  };
+  return {
+    subject_brief: interview.subject_brief ?? null,
+    reading_minutes: interview.reading_minutes ?? null,
+    conversation_minutes: interview.conversation_minutes ?? null
+  };
+}
 
-  // Two-letter codes only: the transcription model's language hint is ISO-639-1
-  const language = /^[a-z]{2}$/.test(interview.language ?? '') ? interview.language : undefined;
+// Step two, standing in for the backend: forwards the renderer's SDP offer to OpenAI
+// using the real key, so no credential ever reaches the renderer.
+async function createSession (sdp) {
+  const apiKey = requireApiKey();
+  if (!currentInterview || !pendingCall) throw new Error('Start the interview before connecting');
+  const { instructions, voice, language } = pendingCall;
+
+  // Recorded before OpenAI is called, so the interview's length starts with the call
+  const { status, body: connectBody } = await databank.request({
+    method: 'POST', path: `/interviews/${currentInterview}/connect`
+  });
+  if (status >= 400) throw new Error(connectBody?.error ?? `Databank server returned ${status}`);
 
   const form = new FormData();
   form.set('sdp', sdp);
   form.set('session', JSON.stringify({
     type: 'realtime',
     model: MODEL,
-    instructions: interview.instructions,
+    instructions,
     audio: {
       input: { transcription: { model: TRANSCRIBE_MODEL, ...(language && { language }) } },
-      output: { voice: interview.voice || VOICE }
+      output: { voice: voice || VOICE }
     }
   }));
 
@@ -101,6 +129,7 @@ async function endInterview () {
   const id = currentInterview;
   if (!id) return { ended: false };
   currentInterview = null;
+  pendingCall = null;
   const { status, body } = await databank.request({ method: 'POST', path: `/interviews/${id}/end` });
   if (status >= 400) console.error(`[interview] ending ${id} failed: ${body?.error ?? status}`);
   return { ended: status < 400, evaluating: Boolean(body?.evaluating) };
@@ -228,11 +257,13 @@ app.whenReady().then(() => {
     return true;
   });
 
-  ipcMain.handle('session:create', (_event, sdp, databankId) => {
+  ipcMain.handle('interview:begin', (_event, databankId) => beginInterview(databankId));
+
+  ipcMain.handle('session:create', (_event, sdp) => {
     if (typeof sdp !== 'string' || !sdp.trim()) {
       throw new Error('An SDP offer is required');
     }
-    return createSession(sdp, databankId);
+    return createSession(sdp);
   });
 
   // Writes both SDP documents to logs/ so a session can be read afterwards.

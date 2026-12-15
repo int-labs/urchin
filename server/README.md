@@ -31,6 +31,9 @@ It reads the repo-root `.env`:
   one version at a time is `published`, enforced by a partial unique index.
 - A **databank version** picks a persona version, selects library items by id,
   and holds its own `flow`: steps of `{ name, goal, exit_when }` in conversation order.
+- A databank version may also hold a `subject_brief`, shown to the subject before the
+  call and never sent to the AI, with `reading_minutes` (1 to 60) and
+  `conversation_minutes` (1 to 120). Each interview's snapshot freezes all three.
 - `scripts/migrate-role-objectives.js` renamed `topics` to `role_objectives` and
   added `flow` and rules' `reason`. It is safe to run again; `URCHIN_DB` picks the database.
 - Every change to a persona, databank or their versions goes to `audit_log`.
@@ -81,7 +84,7 @@ Both version paths also list every version of every parent, newest first:
 | GET | `/api/schema` | Every collection's group, label and fields, from the live validators |
 | GET | `/api/audit-log` | The newest 500 audit entries |
 | GET | `/api/interview-snapshots` | The newest 500 snapshots |
-| POST | `/api/interviews` | `{ "databank_id" }`: starts an interview on its published version. Writes the snapshot, returns `instructions`, `voice` and `matches_published` |
+| POST | `/api/interviews` | `{ "databank_id" }`: starts an interview on its published version. Writes the snapshot, returns `instructions`, `voice`, `matches_published`, and the brief and timers |
 | GET | `/api/databank-versions/:id/prompt?for=interview` | The preview, with what would block an interview instead of a publish |
 
 ### Interviews: transcripts and scores
@@ -90,19 +93,21 @@ Both version paths also list every version of every parent, newest first:
 |---|---|---|
 | GET | `/api/interviews` | Every interview, newest first, with databank name, turn count and score |
 | GET | `/api/interviews/:id` | One interview: snapshot, flow step names, transcript in order, evaluation |
+| POST | `/api/interviews/:id/connect` | The call is starting, after any reading time. Sets `conversation_started_at` once; `409` after the end |
 | POST | `/api/interviews/:id/turns` | `{ item_id, speaker: "ai" \| "subject", text, seq }`: one finished turn. Sending the same `item_id` again replaces it |
 | POST | `/api/interviews/:id/end` | Sets `ended_at` and starts the observer, unless the subject said nothing or it was already scored |
 | POST | `/api/interviews/:id/evaluate` | Scores again, replacing the earlier result |
 
 The **observer** (`src/observer.js`) scores the subject after the call with a text model,
-`URCHIN_EVAL_MODEL` (default `gpt-5.4-mini`). It reads the snapshot's prompt, the flow's
+`URCHIN_EVAL_MODEL` (default `gpt-5.4-mini`). It reads the snapshot's prompt and brief, the flow's
 step names, the criteria from `weights_snapshot` and the transcript, and returns a 1 to 5
 score per criterion with quotes, the stage reached and a summary. Code, not the model,
 checks there is one score per criterion, computes the weighted total, and marks each quote
 `found` only if it appears in what the subject said. A failure is stored on the evaluation.
 
 `scripts/add-interview-records.js` creates `interview_turn` and `evaluation` and adds
-`ended_at` to snapshots. It is safe to run again.
+`ended_at` to snapshots. `scripts/add-brief.js` adds the brief and timer fields to
+databank versions and snapshots, extending the live validators. Both are safe to run again.
 
 Starting refuses with `409` when the databank has nothing published, and `422`
 when the library has changed under it (an entry emptied, an item deleted).
@@ -115,6 +120,7 @@ Drafts may be incomplete. Publishing refuses with `422` and a list of problems u
 
 - the persona version is published
 - a scoring framework is selected, with a category, rules and weights
+- reading time, if set, has a brief to count down over
 - every selected item still exists, and every context entry has content
 
 On success it stores `content_hash`, the SHA-256 of the prompt at that moment.

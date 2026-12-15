@@ -159,6 +159,10 @@ async function findPublishProblems (version, parts, { starting = false } = {}) {
         problems.push(`Flow step ${i + 1} ("${step.name}") has no "move on when"`);
       }
     });
+    // Reading time counts down over the brief, so it needs one
+    if (version.reading_minutes && !version.subject_brief?.trim()) {
+      problems.push('Reading time is set, but there is no brief for the subject');
+    }
   }
 
   if (!version.scoring_framework_id) {

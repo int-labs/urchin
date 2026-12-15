@@ -34,7 +34,20 @@ const el = {
 
   netlost: $('netlost'),
   netlostSub: $('netlost-sub'),
-  netlostEnd: $('netlost-end')
+  netlostEnd: $('netlost-end'),
+
+  brief: $('brief'),
+  briefClock: $('brief-clock'),
+  briefLede: $('brief-lede'),
+  briefText: $('brief-text'),
+  briefStatus: $('brief-status'),
+  briefLeave: $('brief-leave'),
+  briefStart: $('brief-start'),
+  roomClock: $('room-clock'),
+  briefShow: $('brief-show'),
+  briefOverlay: $('brief-overlay'),
+  briefOverlayText: $('brief-overlay-text'),
+  briefClose: $('brief-close')
 };
 
 // Chromium's WebRTC stack implements these. Asking is not the same as
@@ -395,6 +408,30 @@ function setMeState (text, kind) {
   el.meState.className = 'tile-state' + (kind ? ' ' + kind : '');
 }
 
+// --- Timers ---
+
+// Counts down against the wall clock, so a busy page can't make it drift.
+// Returns a function that stops it
+function countdown (ms, onTick, onDone) {
+  const end = Date.now() + ms;
+  const stop = () => clearInterval(timer);
+  const tick = () => {
+    const left = Math.max(0, end - Date.now());
+    onTick(left);
+    if (left === 0) { stop(); onDone(); }
+  };
+  const timer = setInterval(tick, 250);
+  tick();
+  return stop;
+}
+
+// m:ss, rounded up, so the clock reads 0:00 only when time is really up
+function setClock (node, ms, lowBelowMs) {
+  const s = Math.ceil(ms / 1000);
+  node.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  node.classList.toggle('low', ms <= lowBelowMs);
+}
+
 // --- Transcript ---
 
 const turns = new Map();
@@ -503,6 +540,8 @@ function enterRoom () {
 
 function leaveRoom () {
   el.room.hidden = true;
+  el.brief.hidden = true;
+  el.briefOverlay.hidden = true;
   el.lobby.hidden = false;
 }
 
@@ -567,13 +606,28 @@ function setStartEnabled (enabled) {
   el.databank.disabled = !enabled || el.databank.options.length <= 1;
 }
 
+// What the begun interview shows the subject: its brief and timers. Never the instructions
+let interview = null;
+let stopReading = null;
+let stopCall = null;
+
+function stopClocks () {
+  stopReading?.();
+  stopCall?.();
+  stopReading = null;
+  stopCall = null;
+  el.briefClock.hidden = true;
+  el.roomClock.hidden = true;
+}
+
 // withCamera: false skips the camera request entirely.
 async function startSession ({ withCamera }) {
   setStartEnabled(false);
   resetTranscriptOrder();
   setStatus('Requesting microphone…');
 
-  // The mic is the one device the interview cannot run without.
+  // The mic is the one device the interview cannot run without. It's checked
+  // first, so a broken one fails before any reading time or snapshot
   try {
     sessionStream = await openMic();
   } catch (err) {
@@ -582,6 +636,70 @@ async function startSession ({ withCamera }) {
     setStartEnabled(true);
     return;
   }
+
+  setStatus('Starting the interview…');
+  try {
+    interview = await window.urchin.beginInterview(chosen.databankId);
+  } catch (err) {
+    releaseDevice('microphone');
+    sessionStream = null;
+    setStatus(readableError(err), 'err');
+    setStartEnabled(true);
+    return;
+  }
+
+  if (!interview.subject_brief) return connectCall({ withCamera });
+  // Not held while reading; it's opened again when the call starts
+  releaseDevice('microphone');
+  sessionStream = null;
+  showBrief({ withCamera });
+}
+
+// The call isn't connected while the subject reads, so reading costs nothing on OpenAI
+function showBrief ({ withCamera }) {
+  stopMeter();
+  el.lobby.hidden = true;
+  el.brief.hidden = false;
+  el.briefText.textContent = interview.subject_brief;
+  el.briefStatus.textContent = '';
+  el.briefStatus.className = 'status';
+  el.briefStart.disabled = false;
+  el.briefStart.onclick = () => connectCall({ withCamera });
+
+  const minutes = interview.reading_minutes;
+  el.briefLede.textContent = minutes
+    ? `You have ${minutes} minute${minutes === 1 ? '' : 's'} to read this. The conversation starts when the time is up, or when you press Start.`
+    : 'Read this, then press Start when you\'re ready.';
+  el.briefClock.hidden = !minutes;
+  if (minutes) {
+    stopReading = countdown(minutes * 60000, (left) => setClock(el.briefClock, left, 60000),
+      () => connectCall({ withCamera }));
+  }
+}
+
+function setBriefStatus (text, kind) {
+  el.briefStatus.textContent = text;
+  el.briefStatus.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+async function connectCall ({ withCamera }) {
+  // Coming from the brief, the mic was released for the reading time
+  if (!sessionStream) {
+    stopReading?.();
+    stopReading = null;
+    el.briefStart.disabled = true;
+    setBriefStatus('Requesting microphone…');
+    try {
+      sessionStream = await openMic();
+    } catch (err) {
+      setBriefStatus(err.message, 'err');
+      el.briefStart.disabled = false;
+      return;
+    }
+  }
+  el.brief.hidden = true;
+  el.briefClock.hidden = true;
+  el.briefShow.hidden = !interview?.subject_brief;
 
   // The room opens on local devices alone, before any network call.
   // Audio calls drop the candidate tile, so only the interviewer shows.
@@ -612,6 +730,8 @@ async function startSession ({ withCamera }) {
     dc.addEventListener('open', () => {
       setAiState('Live', 'live');
       setRoomStatus('Interview running.', 'live');
+      // The conversation's time starts once the AI can hear and answer
+      startCallClock();
     });
     dc.addEventListener('message', (e) => {
       try { handleEvent(JSON.parse(e.data)); } catch { /* non-JSON frame */ }
@@ -653,7 +773,7 @@ async function startSession ({ withCamera }) {
     printSdp('offer (this app)', offer.sdp);
 
     // Handshake goes through the main process, which holds the API key.
-    const answerSdp = await window.urchin.createSession(offer.sdp, chosen.databankId);
+    const answerSdp = await window.urchin.createSession(offer.sdp);
     await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
 
     printSdp('answer (OpenAI)', answerSdp);
@@ -682,7 +802,44 @@ function teardownPeer () {
   if (audioEl) { audioEl.srcObject = null; audioEl = null; }
 }
 
-async function endInterview () {
+// The cue comes this long before the end, or at 80% for a short conversation
+const CUE_LEAD_MS = 2 * 60000;
+
+// Neutral, so it suits an interviewer who leads or a character who follows
+function closingCue (minutesLeft) {
+  const left = minutesLeft === 1 ? 'About a minute of the session remains' : `About ${minutesLeft} minutes of the session remain`;
+  return `${left}. Don't mention the time unless the other person does. ` +
+    'If you are leading the conversation, start bringing it to a close. If they are leading, keep your replies short so they have room to wrap up.';
+}
+
+// A system message joins the conversation without making the AI reply;
+// it's read with the next reply. Not saved to the transcript
+function sendClosingCue (minutesLeft) {
+  if (dc?.readyState !== 'open') return;
+  dc.send(JSON.stringify({
+    type: 'conversation.item.create',
+    item: { type: 'message', role: 'system', content: [{ type: 'input_text', text: closingCue(minutesLeft) }] }
+  }));
+}
+
+function startCallClock () {
+  const minutes = interview?.conversation_minutes;
+  if (!minutes || stopCall) return;
+  const total = minutes * 60000;
+  const cueAt = Math.min(CUE_LEAD_MS, total * 0.2);
+  let cued = false;
+  el.roomClock.hidden = false;
+  stopCall = countdown(total, (left) => {
+    setClock(el.roomClock, left, cueAt);
+    if (!cued && left <= cueAt) {
+      cued = true;
+      sendClosingCue(Math.max(1, Math.round(left / 60000)));
+    }
+  }, () => endInterview({ timeUp: true }));
+}
+
+async function endInterview ({ timeUp = false } = {}) {
+  stopClocks();
   teardownPeer();
   stopCamera();
   leaveRoom();
@@ -696,17 +853,27 @@ async function endInterview () {
     console.error('[interview] end failed:', err);
   }
   resetTranscriptOrder();
+  interview = null;
   setStartEnabled(true);
+  const ended = timeUp ? 'Time is up. The interview has ended.' : 'Interview ended.';
   setStatus(result?.evaluating
-    ? 'Interview ended. The transcript is saved and being scored; see Interviews in the databank window.'
-    : 'Interview ended.');
+    ? `${ended} The transcript is saved and being scored; see Interviews in the databank window.`
+    : ended);
 }
 
 // Wrapped so the click event is never passed in as the options object.
 el.start.addEventListener('click', () => startSession({ withCamera: true }));
 el.startAudio.addEventListener('click', () => startSession({ withCamera: false }));
-el.leave.addEventListener('click', endInterview);
-el.netlostEnd.addEventListener('click', endInterview);
+el.leave.addEventListener('click', () => endInterview());
+el.netlostEnd.addEventListener('click', () => endInterview());
+// Leaving during the reading time ends the interview; nothing was said, so nothing is scored
+el.briefLeave.addEventListener('click', () => endInterview());
+
+el.briefShow.addEventListener('click', () => {
+  el.briefOverlayText.textContent = interview?.subject_brief ?? '';
+  el.briefOverlay.hidden = false;
+});
+el.briefClose.addEventListener('click', () => { el.briefOverlay.hidden = true; });
 
 el.clear.addEventListener('click', () => {
   turns.clear();

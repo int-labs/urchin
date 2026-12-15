@@ -32,10 +32,18 @@ router.post('/interviews', async (req, res) => {
     { projection: { scoring_framework: 1 } }
   );
 
+  // What the subject reads first, frozen like the prompt. Blank counts as none
+  const brief = {
+    subject_brief: version.subject_brief?.trim() ? version.subject_brief : null,
+    reading_minutes: version.reading_minutes ?? null,
+    conversation_minutes: version.conversation_minutes ?? null
+  };
+
   const snapshot = {
     databank_version_id: version._id,
     prompt_hash: { text, hash },
     weights_snapshot: framework.scoring_framework,
+    ...brief,
     started_at: new Date()
   };
   const { insertedId } = await db.collection('interview_snapshot').insertOne(snapshot);
@@ -47,6 +55,7 @@ router.post('/interviews', async (req, res) => {
     voice: parts.personaVersion.voice ?? null,
     // The transcription model is told the language, which makes it more accurate
     language: parts.personaVersion.language ?? null,
+    ...brief,
     // false when library edits since publishing changed what the interviewer is told
     matches_published: hash === version.content_hash
   });
@@ -72,6 +81,19 @@ router.post('/interviews/:id/turns', async (req, res) => {
     { $set: { speaker, text, seq }, $setOnInsert: { at: new Date() } },
     { upsert: true }
   );
+  res.status(204).end();
+});
+
+// The call itself is starting, after any reading time. Only the first call counts
+router.post('/interviews/:id/connect', async (req, res) => {
+  const snapshot = await findSnapshot(req.params.id);
+  if (snapshot.ended_at) throw new HttpError(409, 'This interview has already ended');
+  if (!snapshot.conversation_started_at) {
+    await getDb().collection('interview_snapshot').updateOne(
+      { _id: snapshot._id },
+      { $set: { conversation_started_at: new Date() } }
+    );
+  }
   res.status(204).end();
 });
 
@@ -109,6 +131,7 @@ router.get('/interviews', async (req, res) => {
     {
       $project: {
         started_at: 1,
+        conversation_started_at: 1,
         ended_at: 1,
         databank_version_id: 1,
         databank_name: { $first: '$databank.name' },
