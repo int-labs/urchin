@@ -11,9 +11,11 @@ const { loadParts, buildPrompt, hashPrompt, findPublishProblems } = require('../
 const router = versionedRouter({
   parent: { collection: 'databank', path: 'databanks', label: 'Databank' },
   version: { collection: 'databank_version', path: 'databank-versions', parentField: 'databank_id' },
+  // Every content field, so a draft made from a version keeps all of it
   copyFields: [
     'persona_version_id', 'scoring_framework_id',
-    'context_entry_ids', 'scenario_ids', 'role_objective_ids', 'flow'
+    'context_entry_ids', 'scenario_ids', 'role_objective_ids', 'flow',
+    'subject_brief', 'reading_minutes', 'conversation_minutes'
   ],
   onParentCreate: () => ({ created_at: new Date() }),
 
