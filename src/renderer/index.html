@@ -1,18 +1,20 @@
 <!doctype html>
-<html lang="en">
+<!-- data-ds-root: the design system owns this whole page, so its reset applies everywhere -->
+<html lang="en" data-ds-root>
   <head>
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; media-src 'self' blob: mediastream:;"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; media-src 'self' blob: mediastream:;"
     />
     <title>urchin</title>
-    <link rel="stylesheet" href="styles.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="./web.css" />
   </head>
   <body>
     <!-- ================= NAV: hidden while the brief or the call is on screen ================= -->
     <nav id="nav">
-      <span class="brand">urchin</span>
+      <span class="brand">urchin.</span>
       <button id="nav-start" class="tab active">Start interview</button>
       <button id="nav-results" class="tab">See results</button>
       <span id="env" class="pill">…</span>
@@ -161,8 +163,9 @@
       </div>
     </div>
 
-    <script src="web-bridge.js"></script>
-    <script src="renderer.js"></script>
-    <script src="results.js"></script>
+    <!-- Modules run in this order, after the page is parsed; Vite bundles them into out/web -->
+    <script type="module" src="./web-bridge.js"></script>
+    <script type="module" src="./renderer.js"></script>
+    <script type="module" src="./results.js"></script>
   </body>
 </html>

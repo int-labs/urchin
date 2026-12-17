@@ -30,9 +30,9 @@ async function main () {
   app.use('/api', require('./routes/interviews'));
   app.use('/api', require('./routes/me'));
 
-  // The interview room, for browsers. The same files Electron loads; web-bridge.js
-  // stands in for the preload there
-  app.use(express.static(path.resolve(__dirname, '..', '..', 'src', 'renderer')));
+  // The interview room, for browsers: the built page Electron also loads (npm run build:web).
+  // web-bridge.js stands in for the preload there
+  app.use(express.static(path.resolve(__dirname, '..', '..', 'out', 'web')));
 
   app.use((req, res, next) => next(new HttpError(404, `No route for ${req.method} ${req.path}`)));
   app.use(errorHandler);

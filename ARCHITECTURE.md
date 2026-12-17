@@ -293,6 +293,15 @@ second window from "Start interview".
   brief and the AI's prompt. The results code is in `src/renderer/results.js`.
   Every interview belongs to the user who started it (`userOf` in
   `server/src/identity.js`, where the auth module plugs in).
+- **The web client follows the design system, as the admin does.** It stays
+  plain HTML and JavaScript, so it can't use the React components; instead
+  `src/renderer/web.css` imports the design system's stylesheet and builds the
+  page's classes from its utilities (`@apply`), copying the class lists of its
+  Button, Card, Badge, Select and Tabs. Only the design system's tokens exist,
+  so there are no colours of its own. Vite (`vite.web.config.mjs`) compiles it
+  into `out/web`, which the server serves and Electron's interview window
+  loads. When the design system changes one of those components, its class
+  list here needs the same change.
 - **Both sides of the conversation are saved, turn by turn.** The session turns
   on input transcription with a separate, cheaper model
   (`URCHIN_TRANSCRIBE_MODEL`, default `gpt-4o-mini-transcribe`); the realtime

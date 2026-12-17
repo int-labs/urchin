@@ -8,7 +8,10 @@
     "start": "npm run build:ui && electron .",
     "dev": "electron . --dev",
     "dev:ui": "vite --config vite.config.mjs",
-    "build:ui": "vite build --config vite.config.mjs",
+    "dev:web": "vite --config vite.web.config.mjs",
+    "build:ui": "npm run build:admin && npm run build:web",
+    "build:admin": "vite build --config vite.config.mjs",
+    "build:web": "vite build --config vite.web.config.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "dist:mac": "npm run build:ui && electron-builder --mac",
     "dist:win": "npm run build:ui && electron-builder --win"

@@ -5,6 +5,7 @@
   "description": "Databank API for urchin. A local stand-in until auth and hosting exist.",
   "main": "src/index.js",
   "scripts": {
+    "prestart": "npm --prefix .. run build:web",
     "start": "node src/index.js"
   },
   "engines": {

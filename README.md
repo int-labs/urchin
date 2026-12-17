@@ -50,7 +50,7 @@ collection, and a form per record, built from the design system in
 [`design-system/`](design-system/README.md). Start the server first, then:
 
 ```bash
-npm start            # builds the UI into out/databank, then opens the app
+npm start            # builds both UIs into out/databank and out/web, then opens the app
 ```
 
 For working on the UI, run Vite and the app side by side; edits reload live:
@@ -106,9 +106,9 @@ Windows has no equivalent, so a green run here is no evidence either way.
 src/main/index.js              windows, mic permission, backend stand-in
 src/main/databank-access.js    role check and forwarding for databank calls
 src/preload/index.js           the only renderer/main bridge
-src/renderer/                  interview room: mic diagnostics, WebRTC session
+src/renderer/                  interview client: plain HTML and JS, styled from the design system, built to out/web
 src/databank/                  databank UI (React, built to out/databank)
-design-system/                 Stratagem design system, used by the databank UI
+design-system/                 Stratagem design system, used by the databank UI and the interview client
 build/entitlements.*.plist     macOS signing
 electron-builder.yml           packaging
 server/                        databank API (separate process, never packaged)

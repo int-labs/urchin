@@ -1,0 +1,210 @@
+/* The interview client's styles, on the design system's tokens, fonts and reset, as the admin's.
+   The page is plain HTML, so its classes are built here from the design system's own utilities */
+@import "@stratagem/design-system/styles.css";
+
+/* This page's own markup and scripts, alongside the design system's */
+@source "./";
+
+@layer components {
+  /* ===================== Page ===================== */
+  body { @apply h-screen overflow-hidden bg-surface-page font-body type-body text-fg-body; }
+
+  /* An ID outranks [hidden], so each view's hiding rule is ID-based too */
+  #nav[hidden], #lobby[hidden], #results[hidden], #result[hidden], #results-list[hidden],
+  #brief[hidden], #room[hidden], .overlay[hidden], .clock[hidden], .summary[hidden],
+  .problems[hidden], .tile-note[hidden], .total[hidden] { @apply hidden; }
+
+  h1 { @apply type-page-title text-fg-primary; }
+  h2 { @apply type-heading-sm text-fg-body; }
+  h3 { @apply type-body font-semibold text-fg-body; }
+
+  /* ===================== Navbar: the AppShell's top bar ===================== */
+  #nav { @apply flex h-16 items-center gap-2 border-b border-line bg-surface-card px-6; }
+  #nav .brand { @apply me-6 bg-gradient-wordmark bg-clip-text type-wordmark text-transparent; }
+  #nav .pill { @apply ms-auto; }
+
+  /* The design system's Tabs: gray labels, the active one in accent with a bar under it */
+  button.tab {
+    @apply relative flex h-16 items-center bg-transparent px-4 type-tab text-fg-subtle shadow-none ring-0 inset-shadow-none;
+    @apply rounded-none hover:bg-surface-hover hover:text-fg-muted;
+  }
+  button.tab.active { @apply font-semibold text-fg-accent; }
+  button.tab.active::after { @apply absolute inset-x-0 bottom-0 h-(--tabs-indicator-width) rounded-full bg-accent content-['']; }
+
+  /* ===================== Cards, text and badges ===================== */
+  .card {
+    @apply flex flex-col gap-4 rounded-(--card-radius) bg-surface-card p-(--card-padding) shadow-card inset-ring inset-ring-line-subtle;
+  }
+  .card-head { @apply flex items-center gap-3; }
+  .hint { @apply ms-auto type-caption text-fg-subtle; }
+  .lede { @apply type-body text-fg-muted; }
+  .lede strong { @apply font-semibold text-fg-body; }
+  .muted { @apply text-fg-muted; }
+
+  /* The design system's Badge, neutral and small */
+  .pill {
+    @apply inline-flex h-(--badge-height) items-center rounded-(--badge-radius) bg-neutral-soft px-(--badge-padding-x) type-badge text-neutral-soft-fg;
+  }
+  .pill.warn { @apply bg-warning-soft text-warning-soft-fg; }
+
+  .status { @apply type-body text-fg-muted; }
+  .status.err { @apply text-fg-danger; }
+  .status.live { @apply text-fg-success; }
+
+  /* ===================== Buttons: the design system's Button ===================== */
+  button {
+    @apply relative inline-flex h-(--button-height-md) shrink-0 cursor-pointer items-center justify-center gap-(--button-gap) overflow-hidden;
+    @apply rounded-(--button-radius) px-(--button-padding-x-md) type-button whitespace-nowrap select-none;
+    @apply transition duration-fast ease-standard outline-offset-2 focus-visible:outline-2 focus-visible:outline-focus-ring;
+    @apply disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  /* Solid primary: the fill with the white sheen, swapped for the hover sheen */
+  button:not(.ghost, .danger, .tab, .result-item) {
+    @apply rim bg-primary bg-gradient-sheen text-fg-on-primary shadow-button inset-shadow-button;
+    @apply enabled:hover:bg-gradient-sheen-hover motion-safe:enabled:active:scale-98;
+  }
+  /* Secondary: white with a control edge */
+  button.ghost {
+    @apply rounded-md bg-surface-card px-3 text-fg-muted ring ring-line-control enabled:hover:bg-surface-panel;
+  }
+  /* Solid danger */
+  button.danger { @apply bg-danger-strong text-fg-on-danger shadow-button enabled:hover:brightness-95; }
+  button.small { @apply h-(--button-height-xs) rounded-(--button-radius-xs) px-(--button-padding-x-xs) type-caption; }
+  button.small-left { @apply self-start; }
+
+  .row { @apply flex flex-wrap gap-3; }
+
+  /* ===================== Fields: the design system's Select ===================== */
+  .field { @apply flex flex-col gap-2; }
+  .field > span { @apply type-label text-fg-muted; }
+  .field select {
+    @apply h-(--input-height-md) cursor-pointer rounded-(--input-radius) bg-surface-card px-(--input-padding-x) type-label text-fg-primary;
+    @apply inset-ring inset-ring-line-field transition duration-fast ease-standard outline-none hover:inset-ring-line-strong;
+    @apply focus-visible:ring-4 focus-visible:ring-focus-ring/16 focus-visible:inset-ring-focus-ring;
+    @apply disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .summary { @apply grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 type-body; }
+  .summary dt { @apply text-fg-muted; }
+  .problems { @apply list-disc ps-5 type-body text-fg-danger; }
+
+  /* ===================== Lobby ===================== */
+  #lobby {
+    @apply flex h-[calc(100vh-theme(spacing.16))] flex-col gap-(--page-gap) overflow-y-auto p-(--page-padding);
+  }
+  #lobby > section { @apply mx-auto w-full max-w-(--page-content-max-width); }
+
+  .meter { @apply h-2 overflow-hidden rounded-full bg-surface-panel; }
+  #meter-fill { @apply h-full w-0 bg-success transition-[width] duration-fast ease-linear; }
+
+  .out {
+    @apply rounded-lg bg-surface-panel p-3 font-mono type-caption whitespace-pre-wrap text-fg-muted;
+  }
+  .out .ok { @apply text-fg-success; }
+  .out .no { @apply text-fg-danger; }
+
+  /* ===================== Results ===================== */
+  #results { @apply h-[calc(100vh-theme(spacing.16))] overflow-y-auto p-(--page-padding); }
+  #results-list, #result { @apply mx-auto flex w-full max-w-(--page-content-max-width) flex-col gap-4; }
+
+  .results-items { @apply flex flex-col gap-3; }
+  .result-item {
+    @apply grid h-auto w-full grid-cols-[1fr_auto_auto] items-baseline gap-4 rounded-(--card-radius) bg-surface-card p-(--card-padding);
+    @apply text-start type-body text-fg-body shadow-card inset-ring inset-ring-line-subtle hover:inset-ring-line-primary;
+  }
+  .result-item-name { @apply type-body font-semibold text-fg-primary; }
+  .result-item-when { @apply type-caption text-fg-subtle; }
+  .result-item-score { @apply min-w-24 text-end font-semibold tabular-nums text-fg-primary; }
+
+  .result-head { @apply flex items-baseline gap-3; }
+  .total { @apply ms-auto type-stat tabular-nums text-fg-primary; }
+  .result-card { @apply gap-3; }
+  .result-summary { @apply whitespace-pre-wrap; }
+  /* As the admin's: a nested Card per criterion, its score in a medium neutral Badge */
+  .criterion {
+    @apply flex flex-col gap-2 rounded-(--card-radius) bg-surface-card p-(--card-padding) inset-ring inset-ring-line-card;
+  }
+  .criterion-head { @apply flex items-center gap-3; }
+  .criterion-head h3 { @apply type-heading-sm; }
+  .criterion-score {
+    @apply ms-auto inline-flex h-(--delta-height) items-center rounded-full bg-neutral-soft px-(--delta-padding-x);
+    @apply type-body font-semibold tabular-nums text-neutral-soft-fg inset-ring inset-ring-line-subtle;
+  }
+  .criterion-why { @apply mt-1 whitespace-pre-wrap; }
+  .quotes { @apply mt-2 list-disc ps-5 text-fg-muted italic; }
+  .fold summary { @apply cursor-pointer type-heading-sm text-fg-body; }
+  .fold .brief-text { @apply mt-3; }
+
+  /* ===================== Brief ===================== */
+  #brief {
+    @apply mx-auto flex h-screen max-w-(--page-content-max-width) flex-col gap-4 p-(--page-padding);
+  }
+  #brief > header { @apply flex items-center gap-3; }
+  .brief-text { @apply overflow-y-auto type-body-lg whitespace-pre-wrap; }
+  #brief .brief-text { @apply min-h-0 flex-1; }
+  .brief-bar { @apply flex items-center gap-3; }
+  .brief-bar .status { @apply me-auto; }
+
+  .clock { @apply ms-auto type-timer tabular-nums text-fg-primary; }
+  .clock.low { @apply text-fg-danger; }
+  .room-bar .clock { @apply ms-0 type-heading-sm; }
+
+  /* ===================== Room ===================== */
+  #room { @apply grid h-screen grid-rows-[minmax(0,1fr)_auto_auto] bg-surface-page; }
+  .gallery { @apply grid min-h-0 grid-cols-2 gap-4 p-4 max-md:grid-cols-1 max-md:grid-rows-2; }
+  #room.audio-only #tile-me { @apply hidden; }
+  #room.audio-only .gallery { @apply grid-cols-1 grid-rows-1; }
+
+  /* Video tiles stay dark, on the design system's inverse surface */
+  .tile {
+    @apply relative flex min-h-0 items-center justify-center overflow-hidden rounded-(--card-radius-summary) bg-surface-inverse shadow-card;
+  }
+  .tile video { @apply h-full w-full -scale-x-100 bg-surface-inverse object-cover; }
+  .tile-foot {
+    @apply absolute inset-x-0 bottom-0 flex items-baseline gap-2 bg-linear-to-t from-surface-inverse to-transparent px-4 py-3;
+  }
+  .tile-name { @apply type-label font-semibold text-fg-on-inverse; }
+  .tile-state { @apply ms-auto type-caption text-fg-on-inverse-muted; }
+  .tile-state.live { @apply text-success; }
+  .tile-state.err { @apply text-danger; }
+  .tile-note { @apply absolute max-w-80 px-6 text-center type-body text-fg-on-inverse-muted; }
+
+  /* The AI has no video; the orb scales with its speech level */
+  .orb { @apply size-24 rounded-full bg-gradient-indigo transition-transform duration-fast ease-linear motion-reduce:transition-none; }
+  .orb.offline { @apply bg-none bg-fg-disabled; }
+
+  .rail { @apply flex max-h-44 min-h-0 flex-col gap-2 border-t border-line bg-surface-card px-4 py-3; }
+  .rail-head { @apply flex items-center gap-3; }
+  .rail-head button.small { @apply ms-auto; }
+
+  .transcript { @apply flex flex-1 flex-col gap-2 overflow-y-auto type-body; }
+  .transcript em { @apply text-fg-subtle; }
+  .result-transcript { @apply max-h-none overflow-visible; }
+  .turn { @apply rounded-lg bg-surface-panel px-3 py-2; }
+  .turn .who { @apply mb-1 block type-overline text-fg-subtle; }
+  .turn.assistant { @apply border-s-2 border-primary; }
+  .turn.user { @apply border-s-2 border-success; }
+
+  .room-bar { @apply flex items-center gap-3 border-t border-line bg-surface-card px-4 py-3; }
+  .room-status { @apply me-auto type-body text-fg-muted; }
+  .room-status.err { @apply text-fg-danger; }
+  .room-status.live { @apply text-fg-success; }
+
+  /* ===================== Overlays: the network notice and the brief during the call ===================== */
+  .overlay {
+    @apply fixed inset-0 z-modal flex items-center justify-center bg-surface-overlay p-6 backdrop-blur-overlay;
+  }
+  .overlay-box {
+    @apply flex max-w-96 flex-col items-center gap-4 rounded-(--card-radius-summary) bg-surface-card p-(--card-padding-lg) text-center shadow-modal;
+  }
+  .overlay-msg { @apply type-heading-sm text-fg-primary; }
+  .overlay-sub { @apply type-body text-fg-muted; }
+  .spinner {
+    @apply size-9 animate-spin rounded-full border-4 border-line border-t-primary motion-reduce:animate-none;
+  }
+  .overlay.stalled .spinner { @apply border-t-danger; }
+
+  .brief-box { @apply max-h-[85vh] w-full max-w-(--page-content-max-width) items-stretch text-start; }
+  .brief-box .brief-text { @apply max-h-[calc(85vh-theme(spacing.24))] p-0 shadow-none inset-ring-0; }
+  .brief-box button { @apply self-end; }
+}

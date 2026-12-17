@@ -157,7 +157,8 @@ function openInterviewWindow () {
       nodeIntegration: false
     }
   });
-  interviewWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  // Built from src/renderer by "npm run build:web", which "npm start" runs first
+  interviewWindow.loadFile(path.join(__dirname, '..', '..', 'out', 'web', 'index.html'));
   // Closing the window mid-call still ends the interview, so it gets evaluated
   interviewWindow.on('closed', () => {
     interviewWindow = null;

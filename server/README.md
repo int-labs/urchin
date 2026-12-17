@@ -15,6 +15,9 @@ npm install
 npm start
 ```
 
+`npm start` first builds the interview client into `out/web` (`npm run build:web` in the repo
+root), which the server serves at `/`. The repo root needs its own `npm install` for that.
+
 It reads the repo-root `.env`:
 
 | Variable | Used for |
