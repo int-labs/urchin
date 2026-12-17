@@ -8,6 +8,8 @@ const { loadParts, buildPrompt, hashPrompt, findPublishProblems } = require('../
 const { evaluate } = require('../observer');
 const { openCall, hangUp } = require('../realtime');
 const { pastDeadline, finishInterview, TURNS_UNTIL_MS } = require('../lifecycle');
+const { userOf } = require('../identity');
+const { detailOf } = require('../interview-view');
 
 const router = express.Router();
 
@@ -48,6 +50,8 @@ router.post('/interviews', async (req, res) => {
     prompt_hash: { text, hash },
     weights_snapshot: framework.scoring_framework,
     ...brief,
+    // Whose interview this is, so only they can run it and see its result
+    user_id: userOf(req),
     started_at: new Date()
   };
   const { insertedId } = await db.collection('interview_snapshot').insertOne(snapshot);
@@ -71,9 +75,17 @@ async function findSnapshot (id) {
   return snapshot;
 }
 
+// For the routes that run an interview: a user's interview answers to that user alone.
+// Someone else's gets the same 404 as a missing one, so its existence isn't revealed
+async function findOwnSnapshot (req) {
+  const snapshot = await findSnapshot(req.params.id);
+  if (snapshot.user_id && snapshot.user_id !== userOf(req)) throw new HttpError(404, 'Interview not found');
+  return snapshot;
+}
+
 // One finished turn. Saving the same item again replaces its text, so a retry is harmless
 router.post('/interviews/:id/turns', async (req, res) => {
-  const snapshot = await findSnapshot(req.params.id);
+  const snapshot = await findOwnSnapshot(req);
   if (pastDeadline(snapshot, TURNS_UNTIL_MS)) throw new HttpError(409, 'This interview\'s time is up');
   const { item_id: itemId, speaker, text, seq } = req.body ?? {};
   if (typeof itemId !== 'string' || !itemId) throw new HttpError(400, 'item_id is required');
@@ -92,7 +104,7 @@ router.post('/interviews/:id/turns', async (req, res) => {
 // Opens the voice call with OpenAI, after any reading time. The server sends the prompt
 // it froze at start, so the client passes only its SDP offer and gets the answer back
 router.post('/interviews/:id/call', async (req, res) => {
-  const snapshot = await findSnapshot(req.params.id);
+  const snapshot = await findOwnSnapshot(req);
   const sdp = req.body?.sdp;
   if (typeof sdp !== 'string' || !sdp.trim()) throw new HttpError(400, 'sdp is required');
   if (snapshot.ended_at) throw new HttpError(409, 'This interview has already ended');
@@ -136,7 +148,7 @@ router.post('/interviews/:id/call', async (req, res) => {
 
 // Ends the interview from the client: marks it ended, hangs up the call and starts the observer
 router.post('/interviews/:id/end', async (req, res) => {
-  const snapshot = await findSnapshot(req.params.id);
+  const snapshot = await findOwnSnapshot(req);
   res.json(await finishInterview(snapshot));
 });
 
@@ -175,18 +187,7 @@ router.get('/interviews', async (req, res) => {
 // One interview: the snapshot, its transcript in order and the evaluation
 router.get('/interviews/:id', async (req, res) => {
   const snapshot = await findSnapshot(req.params.id);
-  const db = getDb();
-  const version = await db.collection('databank_version').findOne({ _id: snapshot.databank_version_id }, { projection: { databank_id: 1, flow: 1 } });
-  const databank = version ? await db.collection('databank').findOne({ _id: version.databank_id }, { projection: { name: 1 } }) : null;
-  const turns = await db.collection('interview_turn').find({ snapshot_id: snapshot._id }).sort({ seq: 1, at: 1 }).toArray();
-  const evaluation = await db.collection('evaluation').findOne({ snapshot_id: snapshot._id });
-  res.json({
-    ...snapshot,
-    databank_name: databank?.name ?? null,
-    stages: (version?.flow ?? []).map((s) => s.name),
-    turns,
-    evaluation
-  });
+  res.json(await detailOf(snapshot));
 });
 
 module.exports = router;

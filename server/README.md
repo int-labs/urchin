@@ -98,6 +98,25 @@ Both version paths also list every version of every parent, newest first:
 | POST | `/api/interviews/:id/end` | Sets `ended_at`, hangs up the call and starts the observer, unless the subject said nothing or it was already scored |
 | POST | `/api/interviews/:id/evaluate` | Scores again, replacing the earlier result |
 
+### The user's own results (web client)
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/api/me/interviews` | The caller's interviews, newest first, with databank name and score. `401` without a user |
+| GET | `/api/me/interviews/:id` | One of the caller's interviews: brief, the AI's prompt, flow step names, transcript and evaluation. `404` for anyone else's |
+
+Starting an interview records the caller as `user_id` on the snapshot. After that, only the
+same user can save turns to it, open its call or end it; anyone else gets `404`, as if it
+didn't exist. Interviews started without a user (the Electron app) have no owner and stay open
+to any caller, as before.
+
+**The user comes from one function**, `userOf(req)` in `src/identity.js`. Until your auth
+module is wired in, it reads an `x-urchin-user` header that the web client fills with a random
+id kept in the browser. That separates users but proves nothing, so replace `userOf` with the
+signed-in user from your session before the server is reachable from outside. The admin
+routes above (`/api/interviews` and the rest) still have no auth; your auth module needs to
+keep them to admins.
+
 The **server holds the OpenAI key** and opens every call itself (`src/realtime.js`), using
 `URCHIN_MODEL`, `URCHIN_VOICE` and `URCHIN_TRANSCRIBE_MODEL`. Starting refuses with `503`
 when the key is missing, so nobody reads a brief for a call that can't start.

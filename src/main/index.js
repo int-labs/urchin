@@ -73,7 +73,7 @@ async function endInterview () {
   currentInterview = null;
   const { status, body } = await databank.request({ method: 'POST', path: `/interviews/${id}/end` });
   if (status >= 400) console.error(`[interview] ending ${id} failed: ${body?.error ?? status}`);
-  return { ended: status < 400, evaluating: Boolean(body?.evaluating) };
+  return { ended: status < 400, evaluating: Boolean(body?.evaluating), interview_id: id };
 }
 
 // macOS and Windows both report status. Linux does not implement it.

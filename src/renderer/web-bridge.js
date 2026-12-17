@@ -8,12 +8,23 @@
   // The interview running in this tab, so its turns and its end reach the right snapshot
   let currentInterview = null;
 
+  // Stand-in for your auth module: one random id per browser, kept across visits.
+  // Replace with the signed-in user, or drop it once the server reads your session
+  const USER_KEY = 'urchin.userId';
+  let userId = localStorage.getItem(USER_KEY);
+  if (!userId) {
+    userId = crypto.randomUUID();
+    localStorage.setItem(USER_KEY, userId);
+  }
+
   async function api (method, path, body) {
+    const headers = { 'x-urchin-user': userId };
+    if (body !== undefined) headers['content-type'] = 'application/json';
     let response;
     try {
       response = await fetch(`/api${path}`, {
         method,
-        headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+        headers,
         body: body === undefined ? undefined : JSON.stringify(body)
       });
     } catch (err) {
@@ -44,7 +55,7 @@
     if (!id) return { ended: false };
     currentInterview = null;
     const { status, body } = await api('POST', `/interviews/${id}/end`);
-    return { ended: status < 400, evaluating: Boolean(body?.evaluating) };
+    return { ended: status < 400, evaluating: Boolean(body?.evaluating), interview_id: id };
   }
 
   window.urchin = {

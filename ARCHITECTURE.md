@@ -283,6 +283,16 @@ second window from "Start interview".
   close, which the AI reads with its next reply, and at zero the interview ends.
   The server keeps its own deadline and hangs up the call if the client
   doesn't end it, so a client can't run past the limit.
+- **The web client has two tabs: Start interview and See results.** The
+  navbar is hidden while the brief or the call is on screen. When an
+  interview ends with something said, the page goes straight to its result
+  and checks every 3 seconds until the observer has scored it. See results
+  lists the user's own interviews from `/api/me/interviews`; each one shows
+  the score, the stage reached, the feedback per criterion (with only the
+  quotes found in what the user said), the transcript, and, folded, the
+  brief and the AI's prompt. The results code is in `src/renderer/results.js`.
+  Every interview belongs to the user who started it (`userOf` in
+  `server/src/identity.js`, where the auth module plugs in).
 - **Both sides of the conversation are saved, turn by turn.** The session turns
   on input transcription with a separate, cheaper model
   (`URCHIN_TRANSCRIBE_MODEL`, default `gpt-4o-mini-transcribe`); the realtime

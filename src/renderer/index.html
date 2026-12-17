@@ -10,12 +10,16 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
+    <!-- ================= NAV: hidden while the brief or the call is on screen ================= -->
+    <nav id="nav">
+      <span class="brand">urchin</span>
+      <button id="nav-start" class="tab active">Start interview</button>
+      <button id="nav-results" class="tab">See results</button>
+      <span id="env" class="pill">…</span>
+    </nav>
+
     <!-- ================= LOBBY: setup and device checks ================= -->
     <div id="lobby" class="view">
-      <header>
-        <h1>urchin</h1>
-        <span id="env" class="pill">…</span>
-      </header>
 
       <section class="card">
         <div class="card-head">
@@ -63,6 +67,27 @@
           <button id="start-audio">Start audio call</button>
         </div>
         <p id="status" class="status">Idle.</p>
+      </section>
+    </div>
+
+    <!-- ================= RESULTS: the user's own interviews and how they were scored ================= -->
+    <div id="results" class="view" hidden>
+      <section id="results-list">
+        <h1>Your interviews</h1>
+        <p class="lede">Every interview you have done, newest first. Open one to see its score, the feedback on each criterion and the transcript.</p>
+        <p id="results-status" class="status"></p>
+        <ul id="results-items" class="results-items"></ul>
+      </section>
+
+      <section id="result" hidden>
+        <button id="result-back" class="ghost small-left">← All interviews</button>
+        <header class="result-head">
+          <h1 id="result-title"></h1>
+          <span id="result-total" class="total" hidden></span>
+        </header>
+        <p id="result-meta" class="lede"></p>
+        <p id="result-status" class="status"></p>
+        <div id="result-body"></div>
       </section>
     </div>
 
@@ -138,5 +163,6 @@
 
     <script src="web-bridge.js"></script>
     <script src="renderer.js"></script>
+    <script src="results.js"></script>
   </body>
 </html>

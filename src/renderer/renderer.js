@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id);
 
 const el = {
   env: $('env'),
+  nav: $('nav'),
   lobby: $('lobby'),
   room: $('room'),
 
@@ -534,6 +535,7 @@ let orbStop = null;
 function enterRoom () {
   // The lobby meter is hidden now, so stop its animation frame loop.
   stopMeter();
+  el.nav.hidden = true;
   el.lobby.hidden = true;
   el.room.hidden = false;
 }
@@ -542,6 +544,7 @@ function leaveRoom () {
   el.room.hidden = true;
   el.brief.hidden = true;
   el.briefOverlay.hidden = true;
+  el.nav.hidden = false;
   el.lobby.hidden = false;
 }
 
@@ -658,6 +661,7 @@ async function startSession ({ withCamera }) {
 // The call isn't connected while the subject reads, so reading costs nothing on OpenAI
 function showBrief ({ withCamera }) {
   stopMeter();
+  el.nav.hidden = true;
   el.lobby.hidden = true;
   el.brief.hidden = false;
   el.briefText.textContent = interview.subject_brief;
@@ -856,9 +860,14 @@ async function endInterview ({ timeUp = false } = {}) {
   interview = null;
   setStartEnabled(true);
   const ended = timeUp ? 'Time is up. The interview has ended.' : 'Interview ended.';
-  setStatus(result?.evaluating
-    ? `${ended} The transcript is saved and being scored; see Interviews in the databank window.`
-    : ended);
+  // Straight to the result, which fills in once the observer has scored it.
+  // Nothing said (leaving during the brief, say) means no score, so the lobby stays
+  if (result?.evaluating && result.interview_id) {
+    setStatus(ended);
+    showResult(result.interview_id, { notice: ended });
+  } else {
+    setStatus(result?.ended ? `${ended} Nothing you said was transcribed, so there is no score.` : ended);
+  }
 }
 
 // Wrapped so the click event is never passed in as the options object.

@@ -48,6 +48,8 @@ function classify (method, path) {
     if (['schema', 'audit-log', 'interview-snapshots'].includes(a) && p.length === 1) return { action: 'read', collection: a };
     // Interviews with their transcripts and scores, for whoever runs them
     if (a === 'interviews' && (p.length === 1 || (p.length === 2 && id(b)))) return { action: 'read', collection: 'interview' };
+    // The caller's own results. The server needs a signed-in user for these
+    if (a === 'me' && b === 'interviews' && (p.length === 2 || (p.length === 3 && id(c)))) return { action: 'read', collection: 'interview' };
     if (a === 'library' && LIBRARY.includes(b) && (p.length === 2 || (p.length === 3 && id(c)))) return { action: 'read', collection: b };
     if (PARENTS[a] && (p.length === 1 || (p.length === 2 && id(b)) || (p.length === 3 && id(b) && c === 'versions'))) {
       return { action: 'read', collection: p.length === 3 ? `${PARENTS[a]}_version` : PARENTS[a] };

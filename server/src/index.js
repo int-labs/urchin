@@ -28,6 +28,7 @@ async function main () {
   app.use('/api', require('./routes/databanks'));
   app.use('/api', require('./routes/records'));
   app.use('/api', require('./routes/interviews'));
+  app.use('/api', require('./routes/me'));
 
   // The interview room, for browsers. The same files Electron loads; web-bridge.js
   // stands in for the preload there
